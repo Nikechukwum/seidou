@@ -12,20 +12,15 @@
 //                                        4caf9ccd51e4b0279f7516c3c34c77ba
 //                                        (older codes end in /<id>/invoke.js)
 //   NEXT_PUBLIC_ADSTERRA_SMARTLINK_URL   Smartlink: the full link
-//   NEXT_PUBLIC_ADSTERRA_POPUNDER_SCRIPT Popunder (TEST): the src of its script.
-//                                        Remove the variable to switch it off.
 //
-// POPUNDER CAVEATS (why it is a test): once its script has loaded it fires on
-// ANY tap, not only Claim, and Adsterra sets how often (default 4 per 2
-// hours), so our 1-in-4 Claim cap does not apply to it. The app does not
-// reload between pages, so after visiting the Reward Hub it can still fire on
-// other pages until a reload. A browser also allows only one new tab per tap,
-// so on a Claim tap it may block the Smartlink (or the other way round).
+// NO POPUNDER: it was tried and removed. Once its script loads it opens an ad
+// on ANY tap (footer nav included), at a frequency Adsterra controls, so it
+// cannot be limited to Claim taps. Per the brief, only the Native Banner and
+// the Claim-capped Smartlink are kept.
 // ============================================================================
 
 export const ADSTERRA_NATIVE_SCRIPT = process.env.NEXT_PUBLIC_ADSTERRA_NATIVE_SCRIPT ?? ''
 export const ADSTERRA_SMARTLINK_URL = process.env.NEXT_PUBLIC_ADSTERRA_SMARTLINK_URL ?? ''
-export const ADSTERRA_POPUNDER_SCRIPT = process.env.NEXT_PUBLIC_ADSTERRA_POPUNDER_SCRIPT ?? ''
 
 /**
  * The id of the <div> the Native Banner script fills: "container-" + the
@@ -44,4 +39,40 @@ export function nativeContainerId(scriptSrc: string): string | null {
 export function openSmartlink(): void {
     if (!ADSTERRA_SMARTLINK_URL) return
     window.open(ADSTERRA_SMARTLINK_URL, '_blank', 'noopener,noreferrer')
+}
+
+/**
+ * Native Banner codes. Adsterra allows each code ONCE per page, so every
+ * extra ad slot needs its own Native Banner unit (Adsterra -> Add code ->
+ * Native Banner). The second one goes in NEXT_PUBLIC_ADSTERRA_NATIVE_SCRIPT_2;
+ * until it is set, only one ad shows.
+ */
+export const ADSTERRA_NATIVE_SCRIPTS = [
+    ADSTERRA_NATIVE_SCRIPT,
+    process.env.NEXT_PUBLIC_ADSTERRA_NATIVE_SCRIPT_2 ?? '',
+].filter((src) => nativeContainerId(src) !== null)
+
+/** How many ads a list of `cards` reward cards should get. */
+export function nativeAdCount(cards: number): number {
+    const wanted = cards < 4 ? 1 : cards < 10 ? 2 : Math.floor(cards / 5)
+    return Math.min(wanted, ADSTERRA_NATIVE_SCRIPTS.length)
+}
+
+/**
+ * Picks random ("shuffled") card indexes to put an ad AFTER, spread out:
+ * the list is split into equal parts and one random spot is picked in each,
+ * so two ads never end up next to each other. Never after the very first
+ * card when there are more, so a reward is always seen first.
+ */
+export function shuffledAdSlots(cards: number): number[] {
+    const count = nativeAdCount(cards)
+    if (cards === 0 || count === 0) return []
+    const slots: number[] = []
+    const part = cards / count
+    for (let i = 0; i < count; i++) {
+        const start = Math.max(Math.floor(i * part), cards > 1 ? 1 : 0)
+        const end = Math.max(start, Math.floor((i + 1) * part) - 1)
+        slots.push(start + Math.floor(Math.random() * (end - start + 1)))
+    }
+    return slots
 }

@@ -12,11 +12,7 @@ import useAuth from "@/hooks/useAuth";
 import useClaimLoyaltyReward from "@/hooks/useClaimLoyaltyReward";
 import useAdFrequency from "@/hooks/useAdFrequency";
 import { AdsterraNativeBanner } from "@/components/AdsterraNativeBanner";
-import { AdsterraPopunder } from "@/components/AdsterraPopunder";
-import { ADSTERRA_SMARTLINK_URL, openSmartlink } from "@/lib/adsterra";
-
-/** The native ad goes after this many reward cards (or after all of them). */
-const AD_AFTER_CARDS = 3
+import { ADSTERRA_NATIVE_SCRIPTS, ADSTERRA_SMARTLINK_URL, openSmartlink, shuffledAdSlots } from "@/lib/adsterra";
 
 const LoyaltyRewardsPage = () => {
     const [featureModal, setFeatureModal] = useState(false)
@@ -25,6 +21,15 @@ const LoyaltyRewardsPage = () => {
     const { user } = useSelector((state: RootState) => state.auth)
 
     const rewards = user?.loyalty_rewards ?? []
+
+    // Native ads shuffled in between the reward cards: 1 ad for under 4
+    // cards, 2 for under 10, then 1 per 5 cards (as many as there are
+    // Native Banner codes). Picked after load, not during the server render,
+    // so the random spots don't cause a hydration mismatch.
+    const [adSlots, setAdSlots] = useState<number[]>([])
+    useEffect(() => {
+        setAdSlots(shuffledAdSlots(rewards.length))
+    }, [rewards.length])
 
     // Adsterra Smartlink on Claim taps 1, 5, 9, ... (not every tap). It is
     // opened BEFORE the claim starts: a new tab is only allowed directly in
@@ -42,8 +47,6 @@ const LoyaltyRewardsPage = () => {
 
     return (
         <PageLayout pageTitle="Reward Hub" className="px-4 bg-white">
-            {/* TEST: only active when NEXT_PUBLIC_ADSTERRA_POPUNDER_SCRIPT is set */}
-            <AdsterraPopunder />
 
             <Modal isActive={featureModal} setIsActive={setFeatureModal}>
                 <div className="flex flex-col items-center text-center">
@@ -103,9 +106,11 @@ const LoyaltyRewardsPage = () => {
                                 </button>
                             </div>
                         </ListCard>
-                        {/* one native ad per page (Adsterra rule), in between
-                            the cards like Audiomack, or after the last card */}
-                        {index === Math.min(AD_AFTER_CARDS, rewards.length) - 1 && <AdsterraNativeBanner />}
+                        {/* each ad slot uses its own native code (Adsterra
+                            allows each code once per page) */}
+                        {adSlots.includes(index) && (
+                            <AdsterraNativeBanner src={ADSTERRA_NATIVE_SCRIPTS[adSlots.indexOf(index)]} />
+                        )}
                         </Fragment>
                     ))}
                 </div>
