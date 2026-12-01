@@ -6,13 +6,14 @@ import { ADSTERRA_NATIVE_SCRIPT, nativeContainerId } from '@/lib/adsterra'
 // ============================================================================
 // Adsterra Native Banner — an ad styled like the content around it, shown in
 // a card that matches the Reward Hub cards, with a small "Sponsored" label.
-// Adsterra allows ONE copy of a native code per page, so render this once.
-// Renders nothing until NEXT_PUBLIC_ADSTERRA_NATIVE_SCRIPT is set.
+// Adsterra allows ONE copy of a native code per page, so each banner on a
+// page needs a different `src` (see ADSTERRA_NATIVE_SCRIPTS).
+// Renders nothing until its code is set.
 // ============================================================================
 
-export const AdsterraNativeBanner = () => {
+export const AdsterraNativeBanner = ({ src = ADSTERRA_NATIVE_SCRIPT }: { src?: string }) => {
     const hostRef = useRef<HTMLDivElement>(null)
-    const containerId = nativeContainerId(ADSTERRA_NATIVE_SCRIPT)
+    const containerId = nativeContainerId(src)
 
     useEffect(() => {
         const host = hostRef.current
@@ -27,13 +28,13 @@ export const AdsterraNativeBanner = () => {
         script.async = true
         script.setAttribute('data-cfasync', 'false')
         script.setAttribute('fetchpriority', 'high') // as in Adsterra's code
-        script.src = ADSTERRA_NATIVE_SCRIPT
+        script.src = src
         host.append(container, script)
 
         return () => {
             host.replaceChildren()
         }
-    }, [containerId])
+    }, [containerId, src])
 
     if (!containerId) return null
 
