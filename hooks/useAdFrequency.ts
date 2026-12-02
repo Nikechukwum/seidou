@@ -6,8 +6,8 @@ import { useCallback } from 'react'
 // useAdFrequency — decides whether THIS tap should show an ad, so users are
 // not shown one on every tap.
 // ----------------------------------------------------------------------------
-// With cap = 4 an ad is shown on taps 1, 5, 9, 13, ... (one tap with an ad,
-// then 3 without). The count is kept in localStorage per `key`, so it carries
+// With cap = 4 an ad is shown on taps 4, 8, 12, ... (3 taps without an ad,
+// then 1 with). The count is kept in localStorage per `key`, so it carries
 // over page reloads and visits. If storage is blocked (private mode, ...) it
 // falls back to an in-memory count for this page visit.
 //
@@ -43,8 +43,8 @@ export default function useAdFrequency(key: string, cap = 4) {
      * counts the tap either way.
      */
     const shouldShowAd = useCallback(() => {
-        const count = readCount(storageKey)
-        writeCount(storageKey, count + 1)
+        const count = readCount(storageKey) + 1
+        writeCount(storageKey, count)
         return count % cap === 0
     }, [storageKey, cap])
 
