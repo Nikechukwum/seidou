@@ -22,7 +22,8 @@ const LoyaltyRewardsPage = () => {
 
     const rewards = user?.loyalty_rewards ?? []
 
-    // Native ads shuffled in between the reward cards: 1 ad for under 4
+    // Native ads shuffled in between the reward cards (none when there are
+    // no cards): 1 ad for under 4
     // cards, 2 for under 10, then 1 per 5 cards (as many as there are
     // Native Banner codes). Picked after load, not during the server render,
     // so the random spots don't cause a hydration mismatch.
@@ -31,10 +32,10 @@ const LoyaltyRewardsPage = () => {
         setAdSlots(shuffledAdSlots(rewards.length))
     }, [rewards.length])
 
-    // Adsterra Smartlink on Claim taps 1, 5, 9, ... (not every tap). It is
+    // Adsterra Smartlink on Claim taps 4, 8, 12, ... (not every tap). It is
     // opened BEFORE the claim starts: a new tab is only allowed directly in
     // the tap, not after an await. The claim itself always goes through.
-    const { shouldShowAd } = useAdFrequency("reward-hub-claim", 4)
+    const { shouldShowAd } = useAdFrequency("reward-hub-claim-v2", 4)
     type Reward = (typeof rewards)[number]
     const handleClaim = (reward: Reward) => {
         if (ADSTERRA_SMARTLINK_URL && shouldShowAd()) openSmartlink()
@@ -71,7 +72,7 @@ const LoyaltyRewardsPage = () => {
                         <p className="font-medium">No rewards yet</p>
                         <p className="text-sm mt-1">Any unclaimed rewards will appear here.</p>
                     </div>
-                    <AdsterraNativeBanner />
+                    {/* no native ad when there are no reward cards */}
                 </>
             ) : (
                 <div className="flex flex-col gap-4.5">
