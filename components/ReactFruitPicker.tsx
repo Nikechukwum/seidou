@@ -3,7 +3,7 @@
 // Ability fruit INTERACTION — the REACT picker.
 // ----------------------------------------------------------------------------
 // Shown when a pending interaction targets ME: the fruit that is coming for
-// me, a live countdown of the 5s reaction window, and the two defensive
+// me, a live countdown of the 3s reaction window, and the two defensive
 // fruits I can hold up — SHIELD (block my share) or MIRROR (block AND throw
 // it back at the caster). Only one reaction per interaction and only while
 // the window is open; the server enforces both, the page surfaces failures

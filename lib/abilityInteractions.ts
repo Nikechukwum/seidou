@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 // Phase 2 of the ability fruits: DIVIDE, POSITION SWAP, STEAL and FREEZE no
 // longer resolve instantly. Casting one parks a PENDING interaction on the
-// server; targeted players get a 5-second reaction window (the "spidey
+// server; targeted players get a 3-second reaction window (the "spidey
 // sense" warning) in which they can play SHIELD (block their share) or MIRROR
 // (block AND throw it back at the caster); then the server sweep applies the
 // effect and the feed reports the outcome.
@@ -23,7 +23,7 @@ import type { AbilityFruitId } from '@/lib/abilityFruits'
 export type InteractiveEffectId = 'divide' | 'swap' | 'thief' | 'freeze'
 
 /** How long the pendin interaction is visible before landing (seconds). */
-export const REACTION_WINDOW_S = 5
+export const REACTION_WINDOW_S = 3
 
 /** First beat of the window: the fruit visibly crosses the table. */
 export const MANIFEST_MS = 1000

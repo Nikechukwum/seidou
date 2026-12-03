@@ -17,7 +17,7 @@ import { createClient } from '@/lib/supabase/server'
 //
 //   POST  The two writes:
 //           action: 'cast'  { effectType, factor? }  -> cast_ability_interaction
-//                 the attacker parks the effect (5s reaction window opens).
+//                 the attacker parks the effect (3s reaction window opens).
 //           action: 'respond' { interactionId, fruitId } -> respond_to_interaction
 //                 the defender plays Shield (block) or Mirror (reflect).
 

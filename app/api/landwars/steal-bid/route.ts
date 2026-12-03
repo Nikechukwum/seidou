@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 
 // Ability Fruit: STEAL BIDDING CURRENCY — commit the POOLED steal of an
 // interaction-system steal. Casting the fruit parks a 'thief' interaction;
-// the server sweep resolves it after the 5s reaction window and the attacker
+// the server sweep resolves it after the 3s reaction window and the attacker
 // then runs the (30s) drain spectacle and collects with this endpoint, which
 // drains ONLY the interaction's eligible list and debits the full share of
 // each mirrored defender from the caster instead.
