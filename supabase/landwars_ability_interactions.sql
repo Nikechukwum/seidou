@@ -21,7 +21,7 @@
 --                        the attacker can keep acting; the targeted players
 --                        are simply warned ("spidey sense").
 --   2) MANIFESTATION   — the fruit crosses the table toward its targets over
---                        REACTION_WINDOW_S (5s). resolve_at = created_at + 5s.
+--                        REACTION_WINDOW_S (3s). resolve_at = created_at + 3s.
 --   3) REACTION WINDOW — any targeted player may call
 --                        respond_to_interaction with a SHIELD (blocks their
 --                        share of the effect) or a MIRROR (blocks AND throws
@@ -70,7 +70,7 @@
 
 -- ----------------------------------------------------------------------------
 -- The interaction ledger. created_at/resolve_at use clock_timestamp() so the
--- 5s reaction window is measured from the instant of the cast, even inside
+-- 3s reaction window is measured from the instant of the cast, even inside
 -- slow transactions. outcome is written only by the sweep.
 -- ----------------------------------------------------------------------------
 create table if not exists public.ability_interactions (
@@ -113,7 +113,7 @@ create policy "ability interactions are readable by authenticated users"
   using (true);
 
 -- ----------------------------------------------------------------------------
--- The reaction window. Keep in step with REACTION_WINDOW_S in
+-- The reaction window: 3s = introduction (1s) + growth (2s). Keep in step with REACTION_WINDOW_S in
 -- lib/abilityInteractions.ts (the client countdown, the manifest animation
 -- and the poll cadence all assume this number).
 -- ----------------------------------------------------------------------------
@@ -122,7 +122,7 @@ returns int
 language sql
 stable
 as $$
-  select 5;
+  select 3;
 $$;
 
 revoke all on function public.reaction_window_s() from public;
@@ -131,7 +131,7 @@ revoke all on function public.reaction_window_s() from public;
 -- cast_ability_interaction — the attacker's commit. Derives the targets from
 -- the BOARD (never from the request body, so a crafted call cannot aim the
 -- fruit), refuses while frozen or cooling down, enforces one pending effect
--- per actor (and one freeze per table), then parks the effect for the 5s
+-- per actor (and one freeze per table), then parks the effect for the 3s
 -- window. The fruit's cooldown is started here, not at resolution: the fruit
 -- is consumed the moment it is cast, whether the attack later lands or is
 -- blocked.
@@ -337,7 +337,7 @@ grant execute on function public.cast_ability_interaction(uuid, text, numeric) t
 
 -- ----------------------------------------------------------------------------
 -- respond_to_interaction — the defender's counter. Fails unless the caller is
--- one of the interaction's targets and the 5s window is still open. A SHIELD
+-- one of the interaction's targets and the 3s window is still open. A SHIELD
 -- appends the caller to blocked_by (their share of the effect is dropped); a
 -- MIRROR appends them to reflected_by (their share is thrown back at the
 -- caster). Each defense consumes its own fruit and starts its own 20s
@@ -400,7 +400,7 @@ begin
     raise exception 'That effect does not target you';
   end if;
 
-  -- The 5s reaction window must still be open.
+  -- The 3s reaction window must still be open.
   if v_row.resolve_at <= clock_timestamp() then
     raise exception 'The reaction window has passed — the effect already landed';
   end if;

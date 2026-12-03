@@ -8,7 +8,7 @@
 --
 -- WHY A TWO-PHASE DESIGN: per the interaction system, casting the Steal Fruit
 -- does not take anything immediately. It parks a 'thief' interaction whose
--- 5-second reaction window gives every targeted player a chance to SHIELD
+-- 3-second reaction window gives every targeted player a chance to SHIELD
 -- (block their share) or MIRROR (throw their share back at the caster). When
 -- the sweep resolves it, the attacker learns WHO is still stealable:
 --

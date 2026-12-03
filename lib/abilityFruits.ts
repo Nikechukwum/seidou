@@ -100,7 +100,7 @@ export const ABILITY_FRUITS: AbilityFruit[] = [
         description:
             // DISABLED-COOLDOWN: add this sentence back when the cooldown returns:
             // "The Shield is consumed and needs its cooldown before it can save you again."
-            'You do not throw the Shield — you HOLD it. The moment an ability fruit targets you (Divide, Swap, Steal, Freeze), a reaction window opens for 5 seconds and this is your moment: play the Shield and the effect bounces off you, leaving your bid untouched. It blocks your share only — everyone else still eats the effect.',
+            'You do not throw the Shield — you HOLD it. The moment an ability fruit targets you (Divide, Swap, Steal, Freeze), a reaction window opens for 3 seconds and this is your moment: play the Shield and the effect bounces off you, leaving your bid untouched. It blocks your share only — everyone else still eats the effect.',
         image: '/ability-fruits/shield.png',
         accent: { base: '#2563eb', spark: '#fcd34d', deep: '#1e3a8a' },
         available: true,
@@ -303,9 +303,9 @@ export const DIVIDE_FACTOR = divideFactorForLevel(CURRENT_FRUIT_LEVEL)
 // player can lose (the full duration). Players whose balance runs out before
 // the timer hits zero stop being drained and lose their red border.
 //
-// The CEO's spec dropped the original 60s drain to 30s. The 5s reaction
+// The CEO's spec dropped the original 60s drain to 30s. The 3s reaction
 // window the interaction system adds is separate and comes BEFORE this drain,
-// so an unchallenged steal resolves at ~5s and spends the following 30s
+// so an unchallenged steal resolves at ~3s and spends the following 30s
 // visibly draining before pooling.
 export const STEAL_PER_SECOND = 1_000
 export const STEAL_FRUIT_DURATION_S = 30

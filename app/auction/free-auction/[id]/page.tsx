@@ -331,11 +331,18 @@ const LeaderboardPage = () => {
 
     // Reading the feed right after a cast shows it without waiting for the next
     // poll. The GET also applies anything that is due before it answers.
+    // Reads can overlap (poll + cast + landing), so an answer older than the one
+    // already shown is dropped: it would flip a landed fruit back to pending and
+    // replay its effect.
+    const latestFeedMsRef = useRef(0)
     const refreshInteractionFeed = useCallback(async () => {
         try {
             const res = await fetch(`/api/landwars/ability-interactions?auctionId=${encodeURIComponent(auctionId)}`)
             const data = await res.json()
             if (!res.ok) return
+            const readAt = Number(data?.server_epoch_ms ?? 0)
+            if (readAt < latestFeedMsRef.current) return
+            latestFeedMsRef.current = readAt
             setFeedOffsetMs(feedClockOffsetMs(data) ?? 0)
             setInteractionFeed(data)
         } catch {
@@ -410,6 +417,11 @@ const LeaderboardPage = () => {
     }, [auctionId, fetchBids])
 
     // --- Supabase Realtime: auto-update leaderboard when any bid changes ---
+    // The same channel carries 'fruit-cast': the caster tells the table to read
+    // the interaction feed NOW, so the target's warning opens right after the
+    // double tap. It is only a nudge (the feed stays the truth); if it is lost,
+    // the 1s poll still picks the cast up.
+    const tableChannelRef = useRef<ReturnType<ReturnType<typeof createClient>['channel']> | null>(null)
     useEffect(() => {
         const supabase = createClient()
 
@@ -427,12 +439,15 @@ const LeaderboardPage = () => {
                     fetchBids()
                 }
             )
+            .on('broadcast', { event: 'fruit-cast' }, () => { void refreshInteractionFeed() })
             .subscribe()
+        tableChannelRef.current = channel
 
         return () => {
+            tableChannelRef.current = null
             supabase.removeChannel(channel)
         }
-    }, [auctionId, fetchBids])
+    }, [auctionId, fetchBids, refreshInteractionFeed])
 
     //  Poll freeze-status (~2s) so a player frozen by SOMEONE ELSE learns
     //  about it without a realtime channel on bid_effects: their own card
@@ -727,8 +742,50 @@ const LeaderboardPage = () => {
         }
     }, [fireDelta])
 
+    // Phases 1 and 2 of the running fruit (see FRUIT LIFECYCLE below).
+    const [lifecycle, setLifecycle] = useState<{ fruitId: AbilityFruitId; phase: LifecyclePhase } | null>(null)
+    const lifecycleTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([])
+
+    const cancelLifecycle = useCallback(() => {
+        lifecycleTimeoutsRef.current.forEach(clearTimeout)
+        lifecycleTimeoutsRef.current = []
+        setLifecycle(null)
+    }, [])
+
+    // CAST an interactive fruit (Divide / Swap / Steal / Freeze). Called on the
+    // double tap itself: the server's reaction window, the target's warning and
+    // the caster's introduction + growth all start together. The server refuses
+    // a frozen player, so nothing has to be checked before casting.
+    const castInteractiveFruit = useCallback(async (
+        effectType: 'divide' | 'swap' | 'thief' | 'freeze',
+        failMessage: string,
+        factor?: number,
+    ) => {
+        try {
+            const res = await fetch('/api/landwars/ability-interactions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ auctionId, action: 'cast', effectType, factor }),
+            })
+            const data = await res.json()
+            if (!res.ok) {
+                cancelLifecycle()
+                if (/currently frozen/i.test(String(data.error ?? ''))) setFreezePopupOpen(true)
+                else dispatch(showToast({ type: 'error', message: data.error || failMessage }))
+                return
+            }
+            // Only a cast the server accepted uses up a fruit.
+            recordFruitUse(auctionId, effectType)
+            void tableChannelRef.current?.send({ type: 'broadcast', event: 'fruit-cast', payload: {} })
+            void refreshInteractionFeed()
+        } catch {
+            cancelLifecycle()
+            dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
+        }
+    }, [auctionId, dispatch, cancelLifecycle, refreshInteractionFeed])
+
     //  Ability Fruit DIVIDE — interaction system. The fruit is CAST through
-    // the interaction RPC: it parks a 5s reaction window during which the #1
+    // the interaction RPC: it parks a 3s reaction window during which the #1
     // player (the derived target) can Shield/Mirror, then the server sweep
     // applies the cut. Nothing is mutated here — the impact burst plays on the
     // card once the feed reports the outcome (see the resolution effect below).
@@ -756,25 +813,8 @@ const LeaderboardPage = () => {
             return
         }
 
-        recordFruitUse(auctionId, 'divide')
-        void (async () => {
-            try {
-                const res = await fetch('/api/landwars/ability-interactions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ auctionId, action: 'cast', effectType: 'divide', factor: DIVIDE_FACTOR }),
-                })
-                const data = await res.json()
-                if (!res.ok) {
-                    dispatch(showToast({ type: 'error', message: data.error || 'Could not cast the Divide Fruit.' }))
-                    return
-                }
-                void refreshInteractionFeed()
-            } catch {
-                dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
-            }
-        })()
-    }, [divideTarget, divideStage, multiplyTarget, stealStage, swapStage, restoreStage, negateStage, freezeStage, myFreeze.frozen, myUserId, bids, interactionFeed, auctionId, dispatch, refreshInteractionFeed])
+        void castInteractiveFruit('divide', 'Could not cast the Divide Fruit.', DIVIDE_FACTOR)
+    }, [divideTarget, divideStage, multiplyTarget, stealStage, swapStage, restoreStage, negateStage, freezeStage, myFreeze.frozen, myUserId, bids, interactionFeed, dispatch, castInteractiveFruit])
 
     // while the fruit is in flight, capture the source card (mine) and the #1
     // card positions so the page-level overlay can fly between them.
@@ -798,7 +838,7 @@ const LeaderboardPage = () => {
     }, [divideStage, myUserId, divideTarget])
 
     //  Ability Fruit STEAL BIDDING CURRENCY — interaction system. Cast through
-    // the interaction RPC: every other player is telegraphed for a 5s reaction
+    // the interaction RPC: every other player is telegraphed for a 3s reaction
     // window (Shield/Mirror save per-target), the sweep resolves eligibility,
     // and the drain spectacle + commit run only once the outcome is 'ready'.
     const handleStealSelf = useCallback(() => {
@@ -826,25 +866,8 @@ const LeaderboardPage = () => {
             return
         }
 
-        recordFruitUse(auctionId, 'thief')
-        void (async () => {
-            try {
-                const res = await fetch('/api/landwars/ability-interactions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ auctionId, action: 'cast', effectType: 'thief' }),
-                })
-                const data = await res.json()
-                if (!res.ok) {
-                    dispatch(showToast({ type: 'error', message: data.error || 'Could not cast the Steal.' }))
-                    return
-                }
-                void refreshInteractionFeed()
-            } catch {
-                dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
-            }
-        })()
-    }, [stealStage, divideTarget, multiplyTarget, swapStage, restoreStage, negateStage, freezeStage, myFreeze.frozen, myUserId, bids, interactionFeed, auctionId, dispatch, refreshInteractionFeed])
+        void castInteractiveFruit('thief', 'Could not cast the Steal.')
+    }, [stealStage, divideTarget, multiplyTarget, swapStage, restoreStage, negateStage, freezeStage, myFreeze.frozen, myUserId, bids, interactionFeed, dispatch, castInteractiveFruit])
 
     // The 60s countdown: every second, each still-eligible target loses 1,000
     // BC. Anyone who runs out before zero loses their red border and badge. At
@@ -944,7 +967,7 @@ const LeaderboardPage = () => {
     }, [stealStage, handleStealCommit])
 
     //  Ability Fruit POSITION SWAP — interaction system. Cast through the
-    // interaction RPC: the fruit locks onto the #1 player and parks a 5s
+    // interaction RPC: the fruit locks onto the #1 player and parks a 3s
     // reaction window (they can Shield/Mirror), then the server sweep trades
     // the two bids. The burst plays once the feed reports the outcome.
     const handleSwapSelf = useCallback(() => {
@@ -979,25 +1002,8 @@ const LeaderboardPage = () => {
             return
         }
 
-        recordFruitUse(auctionId, 'swap')
-        void (async () => {
-            try {
-                const res = await fetch('/api/landwars/ability-interactions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ auctionId, action: 'cast', effectType: 'swap' }),
-                })
-                const data = await res.json()
-                if (!res.ok) {
-                    dispatch(showToast({ type: 'error', message: data.error || 'Could not cast the Position Swap.' }))
-                    return
-                }
-                void refreshInteractionFeed()
-            } catch {
-                dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
-            }
-        })()
-    }, [swapStage, stealStage, divideTarget, multiplyTarget, myUserId, bids, interactionFeed, restoreStage, negateStage, freezeStage, myFreeze.frozen, auctionId, dispatch, refreshInteractionFeed])
+        void castInteractiveFruit('swap', 'Could not cast the Position Swap.')
+    }, [swapStage, stealStage, divideTarget, multiplyTarget, myUserId, bids, interactionFeed, restoreStage, negateStage, freezeStage, myFreeze.frozen, dispatch, castInteractiveFruit])
 
     // while the fruit is in flight, capture the source card (mine) and the
     // leader's card positions so the page-level overlay can fly between them.
@@ -1298,25 +1304,8 @@ const LeaderboardPage = () => {
             return
         }
 
-        recordFruitUse(auctionId, 'freeze')
-        void (async () => {
-            try {
-                const res = await fetch('/api/landwars/ability-interactions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ auctionId, action: 'cast', effectType: 'freeze' }),
-                })
-                const data = await res.json()
-                if (!res.ok) {
-                    dispatch(showToast({ type: 'error', message: data.error || 'Could not cast the Freeze.' }))
-                    return
-                }
-                void refreshInteractionFeed()
-            } catch {
-                dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
-            }
-        })()
-    }, [freezeStage, stealStage, swapStage, restoreStage, negateStage, divideTarget, multiplyTarget, myFreeze.frozen, myUserId, bids, interactionFeed, auctionId, dispatch, refreshInteractionFeed])
+        void castInteractiveFruit('freeze', 'Could not cast the Freeze.')
+    }, [freezeStage, stealStage, swapStage, restoreStage, negateStage, divideTarget, multiplyTarget, myFreeze.frozen, myUserId, bids, interactionFeed, dispatch, castInteractiveFruit])
 
     // FREEZE FRAME 3: measure the radial wave once the pulse stage opens. The
     // origin is the activator's own card (where the fruit sits) and the reach
@@ -1372,15 +1361,6 @@ const LeaderboardPage = () => {
     //  except Multiply (which draws its own). The miniature fruit is drawn by
     //  <FruitLifecycleOverlay /> on MY card while `lifecycle` is set.
     //  ─────────────────────────────────────────────────────────────────────────
-    const [lifecycle, setLifecycle] = useState<{ fruitId: AbilityFruitId; phase: LifecyclePhase } | null>(null)
-    const lifecycleTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([])
-
-    const cancelLifecycle = useCallback(() => {
-        lifecycleTimeoutsRef.current.forEach(clearTimeout)
-        lifecycleTimeoutsRef.current = []
-        setLifecycle(null)
-    }, [])
-
     // intro (now) -> growth (1s) -> grown (3s). `onGrown` runs at 3s; when it
     // is left out (interactive fruits) the fruit HOLDS until the effect lands
     // (see the hold effect below).
@@ -1451,10 +1431,10 @@ const LeaderboardPage = () => {
     // instant"). What follows depends on the fruit:
     //   MULTIPLY        runs its own intro/growth inside MultiplyFruitAbility.
     //   DIVIDE / SWAP / STEAL / FREEZE (interactive)
-    //                   the cast goes to the server straight away (after the
-    //                   ~0.3s freeze check), so the 3s intro + growth plays
-    //                   INSIDE the server's reaction window. The grown fruit
-    //                   then holds on the card until the effect lands.
+    //                   the cast goes to the server on the same tap, and the
+    //                   server's reaction window is as long as intro + growth
+    //                   (3s), so the effect lands as the fruit finishes growing.
+    //                   The hold only covers the network round trip.
     //   RESTORE / NEGATE (instant on the server)
     //                   the existing effect is started when growth ends.
     // The freeze check ("is this player frozen right now?") runs IN PARALLEL
@@ -1466,14 +1446,19 @@ const LeaderboardPage = () => {
         if (fruitBusyRef.current) return
 
         // EVENTS: my own fruit play — Global (the table sees it) and Personal.
-        const label = SELECTOR_FRUITS.find(f => f.fruit.id === armed)?.label
-        addTableEvent({
-            text: `You used the ${label ?? getAbilityFruit(armed)?.name ?? 'ability'} Fruit`,
-            tone: 'fruit',
-            global: true,
-            personal: true,
-            fruitId: getAbilityFruit(armed)?.id,
-        })
+        // Interactive fruits are counted when they LAND (see the resolution
+        // effect), so a refused cast never counts.
+        const interactive = !!INTERACTIVE_LIFECYCLE_EFFECTS[armed as AbilityFruitId]
+        if (!interactive) {
+            const label = SELECTOR_FRUITS.find(f => f.fruit.id === armed)?.label
+            addTableEvent({
+                text: `You used the ${label ?? getAbilityFruit(armed)?.name ?? 'ability'} Fruit`,
+                tone: 'fruit',
+                global: true,
+                personal: true,
+                fruitId: getAbilityFruit(armed)?.id,
+            })
+        }
 
         if (armed === 'negate') {
             startLifecycle('negate', () => {
@@ -1484,13 +1469,19 @@ const LeaderboardPage = () => {
         }
 
         if (armed !== 'multiply') {
-            const interactive = !!INTERACTIVE_LIFECYCLE_EFFECTS[armed as AbilityFruitId]
             let frozen = false
             // Restore has no reaction window: its effect starts when growth ends.
             startLifecycle(armed as AbilityFruitId, interactive ? undefined : () => {
                 setLifecycle(null)
                 if (!frozen && armed === 'restore') fruitHandlersRef.current.restore()
             })
+            // Interactive fruits cast on the tap itself, so the target's warning
+            // and reaction window run alongside the introduction and growth.
+            const h = fruitHandlersRef.current
+            if (armed === 'divide') h.divide()
+            if (armed === 'thief') h.steal()
+            if (armed === 'swap') h.swap()
+            if (armed === 'freeze') h.freeze()
             void (async () => {
                 try {
                     const res = await fetch(`/api/landwars/freeze-bid?auctionId=${encodeURIComponent(auctionId)}`)
@@ -1522,13 +1513,6 @@ const LeaderboardPage = () => {
                 // } catch {
                 //     // fall through — the fruit RPC's own cooldown guard still refuses
                 // }
-                // Interactive fruits cast NOW, so the reaction window runs
-                // alongside the introduction and growth.
-                const h = fruitHandlersRef.current
-                if (armed === 'divide') h.divide()
-                if (armed === 'thief') h.steal()
-                if (armed === 'swap') h.swap()
-                if (armed === 'freeze') h.freeze()
             })()
             return
         }
@@ -1604,6 +1588,19 @@ const LeaderboardPage = () => {
         void check()
         return () => { cancelled = true; clearTimeout(timer) }
     }, [refreshInteractionFeed, loading])
+
+    // LANDING: read the feed the moment the next pending fruit is due instead of
+    // waiting for the next poll. That read is also what makes the server apply it.
+    useEffect(() => {
+        const due = (interactionFeed?.interactions ?? [])
+            .filter(i => i.state === 'pending')
+            .map(i => Date.parse(i.resolve_at))
+            .filter(Number.isFinite)
+        if (due.length === 0) return
+        const wait = Math.min(...due) - (Date.now() + feedOffsetMs)
+        const t = setTimeout(() => void refreshInteractionFeed(), Math.max(150, wait))
+        return () => clearTimeout(t)
+    }, [interactionFeed, feedOffsetMs, refreshInteractionFeed])
 
     // All SQL timestamps live in server time; this is "now-ish" in that clock.
     const serverNowMs = Date.now() + feedOffsetMs
@@ -1729,19 +1726,16 @@ const LeaderboardPage = () => {
                 const resolvedMs = Date.parse(it.resolved_at ?? '')
                 const fresh = Number.isFinite(resolvedMs) && serverNowMs - resolvedMs < 4000
                 if (fresh) {
-                    // EVENTS: another player's fruit landed on the table. It is
-                    // Global; it is Personal too when it was aimed at me.
-                    // (My own fruits are logged when I activate them.)
-                    if (!it.actor_is_me) {
-                        const who = usernameCacheRef.current.get(it.actor_user_id) || 'A player'
-                        addTableEvent({
-                            text: `${who} used the ${effectShortLabel(it.effect_type)} Fruit${it.is_targeting_me ? ' on you' : ''}`,
-                            tone: 'fruit',
-                            global: true,
-                            personal: it.is_targeting_me,
-                            fruitId: effectFruitId(it.effect_type),
-                        })
-                    }
+                    // EVENTS: a fruit landed on the table. It is Global; it is
+                    // Personal too when I cast it or it was aimed at me.
+                    const who = it.actor_is_me ? 'You' : usernameCacheRef.current.get(it.actor_user_id) || 'A player'
+                    addTableEvent({
+                        text: `${who} used the ${effectShortLabel(it.effect_type)} Fruit${it.is_targeting_me && !it.actor_is_me ? ' on you' : ''}`,
+                        tone: 'fruit',
+                        global: true,
+                        personal: it.actor_is_me || it.is_targeting_me,
+                        fruitId: effectFruitId(it.effect_type),
+                    })
                     if (it.actor_is_me) {
                         if (it.effect_type === 'divide') burstDivide(it)
                         else if (it.effect_type === 'swap') burstSwap(it)
