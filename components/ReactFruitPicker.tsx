@@ -10,6 +10,7 @@
 // as toasts.
 // ============================================================================
 
+import { useEffect, useState } from 'react'
 import { Modal } from '@/components/Modal'
 import Image from 'next/image'
 import {
@@ -22,7 +23,8 @@ import { getAbilityFruit } from '@/lib/abilityFruits'
 
 type Props = {
     interaction: AbilityInteraction | null
-    serverNowMs: number
+    /** Server clock minus this device's clock. */
+    clockOffsetMs: number
     responding: boolean
     myUserId: string | null
     cooldowns?: Partial<Record<'shield' | 'mirror', number>>
@@ -32,15 +34,26 @@ type Props = {
 
 export default function ReactFruitPicker({
     interaction,
-    serverNowMs,
+    clockOffsetMs,
     responding,
     myUserId,
     cooldowns = {},
     onRespond,
     onDismiss,
 }: Props) {
+    // Its own clock, so the countdown ticks smoothly instead of jumping whenever
+    // the page happens to re-render.
+    const [nowMs, setNowMs] = useState(() => Date.now())
+    const interactionId = interaction?.id
+    useEffect(() => {
+        if (interactionId === undefined) return
+        setNowMs(Date.now())
+        const t = setInterval(() => setNowMs(Date.now()), 200)
+        return () => clearInterval(t)
+    }, [interactionId])
+
     const fruit = interaction ? getAbilityFruit(effectFruitId(interaction.effect_type)!) : undefined
-    const seconds = interaction ? windowRemainingSeconds(interaction, serverNowMs) : 0
+    const seconds = interaction ? windowRemainingSeconds(interaction, nowMs + clockOffsetMs) : 0
 
     const iAlreadyBlocked = !!interaction && !!myUserId && (interaction.blocked_by ?? []).includes(myUserId)
     const iAlreadyMirrored = !!interaction && !!myUserId && (interaction.reflected_by ?? []).includes(myUserId)

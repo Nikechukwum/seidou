@@ -198,3 +198,63 @@ export function iWasAffected(it: AbilityInteraction, myUserId: string): boolean 
 export function wasFullyBlocked(it: AbilityInteraction): boolean {
     return it.outcome?.status === 'blocked'
 }
+
+// ----------------------------------------------------------------------------
+// Cast notice — what the caster broadcasts to the table the moment the server
+// accepts a cast, so the target's warning can open without a feed read. It comes
+// from another browser, so it is checked before use and only ever DISPLAYED: the
+// next feed read replaces it and the server alone applies effects.
+// ----------------------------------------------------------------------------
+export type CastNotice = Pick<
+    AbilityInteraction,
+    'id' | 'effect_type' | 'factor' | 'actor_user_id' | 'target_user_ids' | 'created_at' | 'resolve_at'
+>
+
+export function interactionFromCast(
+    notice: unknown,
+    myUserId: string | null,
+    serverNowMs: number,
+): AbilityInteraction | null {
+    const n = (notice ?? {}) as Partial<CastNotice>
+    const createdMs = isoToMs(n.created_at)
+    const resolveMs = isoToMs(n.resolve_at)
+    if (!Number.isInteger(n.id) || !isInteractiveEffectId(n.effect_type)) return null
+    if (typeof n.actor_user_id !== 'string' || !Array.isArray(n.target_user_ids)) return null
+    if (createdMs === null || resolveMs === null) return null
+    // Only a cast happening right now.
+    if (Math.abs(serverNowMs - createdMs) > 5000 || resolveMs - createdMs > 10_000) return null
+    const targets = n.target_user_ids.map(String)
+    return {
+        id: n.id as number,
+        effect_type: n.effect_type,
+        factor: n.factor ?? null,
+        state: 'pending',
+        actor_user_id: n.actor_user_id,
+        actor_is_me: n.actor_user_id === myUserId,
+        target_user_ids: targets,
+        is_targeting_me: !!myUserId && targets.includes(myUserId),
+        blocked_by: [],
+        reflected_by: [],
+        created_at: n.created_at as string,
+        resolve_at: n.resolve_at as string,
+        window_remaining_s: REACTION_WINDOW_S,
+        resolved_at: null,
+        outcome: null,
+    }
+}
+
+/** The bids a landed Divide or Swap changed, as the server reported them. */
+export function landedBids(it: AbilityInteraction): { userId: string; from: number; to: number }[] {
+    const o = it.outcome
+    if (!o) return []
+    const moves: [string | undefined, number | undefined, number | undefined][] = []
+    if (it.effect_type === 'divide') {
+        if (o.status === 'applied') moves.push([o.target_user_id, o.previous_bid, o.bid_after])
+        if (o.status === 'reflected') moves.push([o.reflected_user_id, o.previous_bid, o.bid_after])
+    } else if (it.effect_type === 'swap' && o.status === 'applied') {
+        moves.push([it.actor_user_id, o.actor_previous, o.actor_new], [o.leader_id, o.leader_previous, o.leader_new])
+    }
+    return moves.flatMap(([userId, from, to]) =>
+        userId && from !== undefined && to !== undefined ? [{ userId, from: Number(from), to: Number(to) }] : []
+    )
+}

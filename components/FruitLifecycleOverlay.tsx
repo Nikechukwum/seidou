@@ -7,7 +7,8 @@
 // Drawn on the ACTIVATOR'S own card, on the right side:
 //   intro   pops in as a miniature (FRUIT_MINI_SCALE)
 //   growth  grows smoothly to full size over FRUIT_GROWTH_MS
-//   hold    stays full size with a soft pulse until the effect lands
+// Then the fruit's manifestation takes over (FruitFlightOverlay for the fruits
+// aimed at other players).
 // The page owns the timing and the sounds; this only draws.
 // ============================================================================
 
@@ -34,16 +35,12 @@ export default function FruitLifecycleOverlay({ fruit, phase }: Props) {
                 animate={
                     phase === 'intro'
                         ? { opacity: 1, scale: FRUIT_MINI_SCALE }
-                        : phase === 'growth'
-                            ? { opacity: 1, scale: 1 }
-                            : { opacity: 1, scale: [1, 1.06, 1] }
+                        : { opacity: 1, scale: 1 }
                 }
                 transition={
                     phase === 'intro'
                         ? { duration: 0.35, ease: EASE_OUT }
-                        : phase === 'growth'
-                            ? { duration: FRUIT_GROWTH_MS / 1000, ease: 'easeInOut' }
-                            : { duration: 1.2, ease: 'easeInOut', repeat: Infinity }
+                        : { duration: FRUIT_GROWTH_MS / 1000, ease: 'easeInOut' }
                 }
             >
                 <AbilityFruitOrb fruit={art} size={56} glow />

@@ -17,9 +17,13 @@ export const FRUIT_GROWTH_MS = 2000
 /** The miniature is the full-size fruit drawn at this scale. */
 export const FRUIT_MINI_SCALE = 0.35
 
-/** Where the lifecycle overlay is in its run. 'hold' = fully grown, waiting
- *  for the server to land the effect (interactive fruits only). */
-export type LifecyclePhase = 'intro' | 'growth' | 'hold'
+/** Interactive fruits: how long the grown fruit takes to fly to its target. The
+ *  caster's is longer because it also covers the wait for the server's answer. */
+export const FRUIT_FLIGHT_CASTER_MS = 900
+export const FRUIT_FLIGHT_TARGET_MS = 500
+
+/** Where the lifecycle overlay is in its run. */
+export type LifecyclePhase = 'intro' | 'growth'
 
 /** The fruits that go through the server's reaction window, keyed to the
  *  effect_type the interaction feed uses. */
