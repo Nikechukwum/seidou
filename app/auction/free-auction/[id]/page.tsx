@@ -49,15 +49,18 @@ import FruitSelector from "@/components/FruitSelector";
 import AuctionCountdown from "@/components/AuctionCountdown";
 import {
     AbilityInteraction,
+    CastNotice,
     InteractionFeed,
     FEED_POLL_MS,
     // DISABLED-REACTION-WINDOW: effectLabel,
     effectShortLabel,
     effectFruitId,
     feedClockOffsetMs,
+    interactionFromCast,
     iBlockedMe,
     iReflectedMe,
     iWasAffected,
+    landedBids,
     // DISABLED-REACTION-WINDOW: windowRemainingSeconds,
 } from "@/lib/abilityInteractions";
 // DISABLED-REACTION-WINDOW: uncomment to bring the in-flight fruit icons back.
@@ -70,8 +73,9 @@ import Image from "next/image";
 import { useBidControls } from "@/hooks/useBidControls";
 import { playAbilityGrowthSound, playAbilityIntroSound, playBidIncreaseSound } from "@/utils/sound";
 import FruitLifecycleOverlay from "@/components/FruitLifecycleOverlay";
+import FruitFlightOverlay from "@/components/FruitFlightOverlay";
 import { EventsCard, EventsSheet, EventScope, TableEvent } from "@/components/TableEvents";
-import { FRUIT_GROWTH_MS, FRUIT_INTRO_MS, INTERACTIVE_LIFECYCLE_EFFECTS, LifecyclePhase } from "@/lib/fruitLifecycle";
+import { FRUIT_FLIGHT_CASTER_MS, FRUIT_FLIGHT_TARGET_MS, FRUIT_GROWTH_MS, FRUIT_INTRO_MS, INTERACTIVE_LIFECYCLE_EFFECTS, LifecyclePhase } from "@/lib/fruitLifecycle";
 
 type Bid = {
     id: number;
@@ -205,6 +209,8 @@ const LeaderboardPage = () => {
     type DivideStage = 'idle' | 'appear' | 'travel' | 'covering' | 'explode' | 'settle'
     const [divideStage, setDivideStage] = useState<DivideStage>('idle')
     const [divideTarget, setDivideTarget] = useState<string | null>(null)
+    // The target's bid before the cut (from the server's outcome).
+    const [dividePreviousBid, setDividePreviousBid] = useState<number | null>(null)
     const [divideFlight, setDivideFlight] = useState<{ sx: number; sy: number; tx: number; ty: number } | null>(null)
     const divideTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -335,6 +341,7 @@ const LeaderboardPage = () => {
     // already shown is dropped: it would flip a landed fruit back to pending and
     // replay its effect.
     const latestFeedMsRef = useRef(0)
+    const feedOffsetRef = useRef(0)
     const refreshInteractionFeed = useCallback(async () => {
         try {
             const res = await fetch(`/api/landwars/ability-interactions?auctionId=${encodeURIComponent(auctionId)}`)
@@ -343,12 +350,27 @@ const LeaderboardPage = () => {
             const readAt = Number(data?.server_epoch_ms ?? 0)
             if (readAt < latestFeedMsRef.current) return
             latestFeedMsRef.current = readAt
-            setFeedOffsetMs(feedClockOffsetMs(data) ?? 0)
+            feedOffsetRef.current = feedClockOffsetMs(data)
+            setFeedOffsetMs(feedOffsetRef.current)
             setInteractionFeed(data)
         } catch {
             // keep last known feed
         }
     }, [auctionId])
+
+    // Shows a cast straight from its notice (my own cast's answer, or the
+    // caster's broadcast), so the warning does not wait for a feed read. The
+    // feed stays the truth: the next read replaces whatever this put in.
+    const showCast = useCallback((notice: unknown) => {
+        const offset = latestFeedMsRef.current ? feedOffsetRef.current : 0
+        const it = interactionFromCast(notice, myUserIdRef.current, Date.now() + offset)
+        if (!it) return
+        // Reads that started before the cast do not know about it: drop them.
+        latestFeedMsRef.current = Math.max(latestFeedMsRef.current, Math.min(Date.parse(it.created_at), Date.now() + offset))
+        setInteractionFeed(prev => !prev || prev.interactions.some(i => i.id === it.id)
+            ? prev
+            : { ...prev, interactions: [it, ...prev.interactions] })
+    }, [])
 
     const fireDelta = useCallback((userId: string, amount: number) => {
         setDeltaTriggers(prev => ({
@@ -417,10 +439,10 @@ const LeaderboardPage = () => {
     }, [auctionId, fetchBids])
 
     // --- Supabase Realtime: auto-update leaderboard when any bid changes ---
-    // The same channel carries 'fruit-cast': the caster tells the table to read
-    // the interaction feed NOW, so the target's warning opens right after the
-    // double tap. It is only a nudge (the feed stays the truth); if it is lost,
-    // the 1s poll still picks the cast up.
+    // The same channel carries 'fruit-cast': the caster sends the cast itself, so
+    // the target's warning opens right after the double tap. The feed is read as
+    // well (it stays the truth); if the message is lost, the 1s poll still picks
+    // the cast up.
     const tableChannelRef = useRef<ReturnType<ReturnType<typeof createClient>['channel']> | null>(null)
     useEffect(() => {
         const supabase = createClient()
@@ -439,7 +461,10 @@ const LeaderboardPage = () => {
                     fetchBids()
                 }
             )
-            .on('broadcast', { event: 'fruit-cast' }, () => { void refreshInteractionFeed() })
+            .on('broadcast', { event: 'fruit-cast' }, ({ payload }) => {
+                showCast(payload)
+                void refreshInteractionFeed()
+            })
             .subscribe()
         tableChannelRef.current = channel
 
@@ -447,7 +472,7 @@ const LeaderboardPage = () => {
             tableChannelRef.current = null
             supabase.removeChannel(channel)
         }
-    }, [auctionId, fetchBids, refreshInteractionFeed])
+    }, [auctionId, fetchBids, refreshInteractionFeed, showCast])
 
     //  Poll freeze-status (~2s) so a player frozen by SOMEONE ELSE learns
     //  about it without a realtime channel on bid_effects: their own card
@@ -776,13 +801,23 @@ const LeaderboardPage = () => {
             }
             // Only a cast the server accepted uses up a fruit.
             recordFruitUse(auctionId, effectType)
-            void tableChannelRef.current?.send({ type: 'broadcast', event: 'fruit-cast', payload: {} })
+            const notice: CastNotice = {
+                id: Number(data.interaction_id),
+                effect_type: effectType,
+                factor: factor ?? null,
+                actor_user_id: myUserIdRef.current ?? '',
+                target_user_ids: data.targets ?? [],
+                created_at: data.created_at,
+                resolve_at: data.resolve_at,
+            }
+            showCast(notice)
+            void tableChannelRef.current?.send({ type: 'broadcast', event: 'fruit-cast', payload: notice })
             void refreshInteractionFeed()
         } catch {
             cancelLifecycle()
             dispatch(showToast({ type: 'error', message: 'Something went wrong. Please try again.' }))
         }
-    }, [auctionId, dispatch, cancelLifecycle, refreshInteractionFeed])
+    }, [auctionId, dispatch, cancelLifecycle, refreshInteractionFeed, showCast])
 
     //  Ability Fruit DIVIDE — interaction system. The fruit is CAST through
     // the interaction RPC: it parks a 3s reaction window during which the #1
@@ -1362,8 +1397,8 @@ const LeaderboardPage = () => {
     //  <FruitLifecycleOverlay /> on MY card while `lifecycle` is set.
     //  ─────────────────────────────────────────────────────────────────────────
     // intro (now) -> growth (1s) -> grown (3s). `onGrown` runs at 3s; when it
-    // is left out (interactive fruits) the fruit HOLDS until the effect lands
-    // (see the hold effect below).
+    // is left out (interactive fruits) the fruit flies off to its target as
+    // growth ends (see `flights` below).
     const startLifecycle = useCallback((fruitId: AbilityFruitId, onGrown?: () => void) => {
         lifecycleTimeoutsRef.current.forEach(clearTimeout)
         lifecycleTimeoutsRef.current = []
@@ -1374,7 +1409,7 @@ const LeaderboardPage = () => {
             playAbilityGrowthSound()
         }, FRUIT_INTRO_MS))
         lifecycleTimeoutsRef.current.push(setTimeout(() => {
-            setLifecycle(l => (l ? { ...l, phase: 'hold' } : l))
+            setLifecycle(null)
             onGrown?.()
         }, FRUIT_INTRO_MS + FRUIT_GROWTH_MS))
     }, [])
@@ -1382,19 +1417,20 @@ const LeaderboardPage = () => {
     // Clear the timers if the page goes away mid-lifecycle.
     useEffect(() => () => lifecycleTimeoutsRef.current.forEach(clearTimeout), [])
 
-    // HOLD (interactive fruits): once grown, the fruit stays on the card while
-    // MY cast is still pending on the server. It goes the moment the cast is
-    // no longer pending — either it resolved (the effect's own animation takes
-    // over) or the cast never went through (e.g. "Place a bid first").
-    const myPendingEffect = useMemo(
-        () => (interactionFeed?.interactions ?? []).find(i => i.state === 'pending' && i.actor_is_me)?.effect_type ?? null,
+    // FLIGHTS — the start of the manifestation. There is no waiting on the card:
+    //   caster  the fruit leaves for its target the moment growth ends,
+    //   target  it arrives the moment the warning's countdown ends.
+    // It is drawn while the effect is still pending, which is the short trip to
+    // the server for the result; the fruit's own effect then takes over.
+    // `dueUpToMs` = the newest landing time this screen has reached.
+    const [dueUpToMs, setDueUpToMs] = useState(0)
+    const pendingEffects = useMemo(
+        () => (interactionFeed?.interactions ?? []).filter(i => i.state === 'pending'),
         [interactionFeed]
     )
-    useEffect(() => {
-        if (lifecycle?.phase !== 'hold') return
-        const effect = INTERACTIVE_LIFECYCLE_EFFECTS[lifecycle.fruitId]
-        if (!effect || myPendingEffect !== effect) setLifecycle(null)
-    }, [lifecycle, myPendingEffect])
+    const flights = pendingEffects.filter(i =>
+        i.actor_is_me ? !lifecycle : i.is_targeting_me && Date.parse(i.resolve_at) <= dueUpToMs
+    )
 
     // The timers above fire seconds after the tap; they call the handlers
     // through this ref so they always get the LATEST version (current bids,
@@ -1419,7 +1455,7 @@ const LeaderboardPage = () => {
     // Is any fruit running right now (its lifecycle or its effect)? A second
     // double tap during that time is ignored.
     const fruitBusyRef = useRef(false)
-    fruitBusyRef.current = !!lifecycle || !!multiplyTarget || !!divideTarget || divideStage !== 'idle'
+    fruitBusyRef.current = !!lifecycle || pendingEffects.some(i => i.actor_is_me) || !!multiplyTarget || !!divideTarget || divideStage !== 'idle'
         || stealStage !== 'idle' || swapStage !== 'idle' || restoreStage !== 'idle'
         || negateStage !== 'idle' || freezeStage !== 'idle'
 
@@ -1433,8 +1469,8 @@ const LeaderboardPage = () => {
     //   DIVIDE / SWAP / STEAL / FREEZE (interactive)
     //                   the cast goes to the server on the same tap, and the
     //                   server's reaction window is as long as intro + growth
-    //                   (3s), so the effect lands as the fruit finishes growing.
-    //                   The hold only covers the network round trip.
+    //                   (3s). As growth ends the fruit flies to its target,
+    //                   which covers the trip to the server for the result.
     //   RESTORE / NEGATE (instant on the server)
     //                   the existing effect is started when growth ends.
     // The freeze check ("is this player frozen right now?") runs IN PARALLEL
@@ -1555,9 +1591,10 @@ const LeaderboardPage = () => {
     //  ─────────────────────────────────────────────────────────────────────────
 
     // The one pending interaction currently targeting ME → opens the React picker.
+    // It closes the moment its countdown ends, not when the result arrives.
     const reactableTarget = useMemo(
-        () => (interactionFeed?.interactions ?? []).find(i => i.state === 'pending' && i.is_targeting_me) ?? null,
-        [interactionFeed]
+        () => pendingEffects.find(i => i.is_targeting_me && Date.parse(i.resolve_at) > dueUpToMs) ?? null,
+        [pendingEffects, dueUpToMs]
     )
     useEffect(() => {
         setReactTarget(reactableTarget && reactableTarget.id !== closedReactIdRef.current ? reactableTarget : null)
@@ -1592,15 +1629,16 @@ const LeaderboardPage = () => {
     // LANDING: read the feed the moment the next pending fruit is due instead of
     // waiting for the next poll. That read is also what makes the server apply it.
     useEffect(() => {
-        const due = (interactionFeed?.interactions ?? [])
-            .filter(i => i.state === 'pending')
-            .map(i => Date.parse(i.resolve_at))
-            .filter(Number.isFinite)
+        const due = pendingEffects.map(i => Date.parse(i.resolve_at)).filter(Number.isFinite)
         if (due.length === 0) return
-        const wait = Math.min(...due) - (Date.now() + feedOffsetMs)
-        const t = setTimeout(() => void refreshInteractionFeed(), Math.max(150, wait))
+        const next = Math.min(...due)
+        const wait = next - (Date.now() + feedOffsetMs)
+        const t = setTimeout(() => {
+            setDueUpToMs(d => Math.max(d, next))
+            void refreshInteractionFeed()
+        }, Math.max(150, wait))
         return () => clearTimeout(t)
-    }, [interactionFeed, feedOffsetMs, refreshInteractionFeed])
+    }, [pendingEffects, feedOffsetMs, refreshInteractionFeed])
 
     // All SQL timestamps live in server time; this is "now-ish" in that clock.
     const serverNowMs = Date.now() + feedOffsetMs
@@ -1638,11 +1676,12 @@ const LeaderboardPage = () => {
             }
             return
         }
+        setDividePreviousBid(o.previous_bid === undefined ? null : Number(o.previous_bid))
         setDivideTarget(o.target_user_id)
         setDivideStage('explode')
         const t1 = setTimeout(() => setDivideStage('settle'), 1000)
         divideTimeoutsRef.current.push(t1)
-        const t2 = setTimeout(() => { setDivideStage('idle'); setDivideTarget(null) }, 1400)
+        const t2 = setTimeout(() => { setDivideStage('idle'); setDivideTarget(null); setDividePreviousBid(null) }, 1400)
         divideTimeoutsRef.current.push(t2)
         const loss = Number(o.previous_bid ?? 0) - Number(o.bid_after ?? 0)
         if (loss > 0) fireDelta(o.target_user_id, loss)
@@ -1726,6 +1765,16 @@ const LeaderboardPage = () => {
                 const resolvedMs = Date.parse(it.resolved_at ?? '')
                 const fresh = Number.isFinite(resolvedMs) && serverNowMs - resolvedMs < 4000
                 if (fresh) {
+                    // The outcome carries the new bids, so show them now instead
+                    // of waiting for the realtime reload. A row that has already
+                    // moved on (reloaded, or raised since) is left alone.
+                    const moves = landedBids(it)
+                    if (moves.length > 0) {
+                        setBids(prev => prev.map(b => {
+                            const m = moves.find(x => x.userId === String(b.userId))
+                            return m && Number(b.bidAmount) === m.from ? { ...b, bidAmount: m.to } : b
+                        }))
+                    }
                     // EVENTS: a fruit landed on the table. It is Global; it is
                     // Personal too when I cast it or it was aimed at me.
                     const who = it.actor_is_me ? 'You' : usernameCacheRef.current.get(it.actor_user_id) || 'A player'
@@ -2134,6 +2183,7 @@ const LeaderboardPage = () => {
                                         stage={divideStage}
                                         playerId={bid.userId}
                                         factor={DIVIDE_FACTOR}
+                                        previousBid={dividePreviousBid}
                                     >
                                     <MultiplyFruitAbility
                                         tableData={bids.map(b => ({ id: b.userId, bidAmount: Number(b.bidAmount) }))}
@@ -2348,9 +2398,16 @@ const LeaderboardPage = () => {
             {/* DISABLED-TARGET-WARNING: uncomment to bring the red border warning back.
             <TargetTelegraphOverlay interactions={viewablePending} serverNowMs={Date.now() + feedOffsetMs} myUserId={myUserId} />
             */}
+            {flights.map(it => (
+                <FruitFlightOverlay
+                    key={it.id}
+                    interaction={it}
+                    durationMs={it.actor_is_me ? FRUIT_FLIGHT_CASTER_MS : FRUIT_FLIGHT_TARGET_MS}
+                />
+            ))}
             <ReactFruitPicker
                 interaction={reactTarget && reactTarget.state === 'pending' ? reactTarget : null}
-                serverNowMs={Date.now() + feedOffsetMs}
+                clockOffsetMs={feedOffsetMs}
                 responding={responding}
                 myUserId={myUserId}
                 // DISABLED-COOLDOWN: cooldowns={reactCooldowns}

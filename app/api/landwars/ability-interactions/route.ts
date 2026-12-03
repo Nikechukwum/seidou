@@ -29,15 +29,17 @@ export async function GET(request: NextRequest) {
         }
 
         const supabase = await createClient()
-        const { data: { user } } = await supabase.auth.getUser()
+
+        // 1) Resolve everything that has expired since the last read. Runs
+        //    alongside the auth check to save a round trip: the RPC is only
+        //    granted to signed-in users and only applies what is already due.
+        const [{ data: { user } }, { error: syncError }] = await Promise.all([
+            supabase.auth.getUser(),
+            supabase.rpc('sync_ability_interactions', { p_auction_id: auctionId }),
+        ])
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
         }
-
-        // 1) Resolve everything that has expired since the last read.
-        const { error: syncError } = await supabase.rpc('sync_ability_interactions', {
-            p_auction_id: auctionId,
-        })
         if (syncError) {
             console.error('[landwars/ability-interactions] sync RPC error:', syncError.message, syncError)
             return NextResponse.json({ error: syncError.message || 'Could not resolve the ability feed.' }, { status: 400 })
@@ -86,10 +88,6 @@ export async function POST(request: NextRequest) {
         }
 
         const supabase = await createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) {
-            return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
-        }
 
         if (action === 'cast') {
             const effectType = String(body?.effectType ?? '').trim()
@@ -103,11 +101,20 @@ export async function POST(request: NextRequest) {
                 return NextResponse.json({ error: 'factor must be between 2 and 4.' }, { status: 400 })
             }
 
-            const { data, error } = await supabase.rpc('cast_ability_interaction', {
-                p_auction_id: auctionId,
-                p_effect_type: effectType,
-                p_factor: factor,
-            })
+            // The cast must reach the database as close to the tap as possible,
+            // so it does not wait for the auth check: the RPC itself refuses a
+            // caller without auth.uid().
+            const [{ data: { user } }, { data, error }] = await Promise.all([
+                supabase.auth.getUser(),
+                supabase.rpc('cast_ability_interaction', {
+                    p_auction_id: auctionId,
+                    p_effect_type: effectType,
+                    p_factor: factor,
+                }),
+            ])
+            if (!user) {
+                return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
+            }
             if (error) {
                 console.error('[landwars/ability-interactions] cast RPC error:', error.message, error)
                 return NextResponse.json({ error: error.message || 'Could not cast that fruit.' }, { status: 400 })
@@ -126,11 +133,18 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'fruitId must be "shield" or "mirror".' }, { status: 400 })
         }
 
-        const { data, error } = await supabase.rpc('respond_to_interaction', {
-            p_auction_id: auctionId,
-            p_interaction_id: interactionId,
-            p_fruit_id: fruitId,
-        })
+        // Same as the cast: the RPC refuses a caller without auth.uid().
+        const [{ data: { user } }, { data, error }] = await Promise.all([
+            supabase.auth.getUser(),
+            supabase.rpc('respond_to_interaction', {
+                p_auction_id: auctionId,
+                p_interaction_id: interactionId,
+                p_fruit_id: fruitId,
+            }),
+        ])
+        if (!user) {
+            return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
+        }
         if (error) {
             console.error('[landwars/ability-interactions] respond RPC error:', error.message, error)
             // "…is still cooling down", "That effect does not target you", "The

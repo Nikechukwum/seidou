@@ -139,6 +139,8 @@ interface DivideFruitAbilityProps {
     playerId: number | string
     /** Division factor from the fruit's level: ÷2 (default), ÷3, ÷4. */
     factor: number
+    /** The target's bid before the cut, as the server reported it. */
+    previousBid?: number | null
     /** The player card content this fruit overlays. */
     children?: ReactNode
 }
@@ -150,6 +152,7 @@ export default function DivideFruitAbility({
     stage,
     playerId,
     factor,
+    previousBid,
     children,
 }: DivideFruitAbilityProps) {
     const isSource = sourcePlayerId === playerId
@@ -172,7 +175,9 @@ export default function DivideFruitAbility({
         }
     }, [isTarget, stage, current])
 
-    const oldBid = oldBidRef.current ?? current
+    // The server's number wins: the card may already show the reduced bid, and
+    // dividing that again would show a quarter instead of a half.
+    const oldBid = previousBid ?? oldBidRef.current ?? current
     // Round DOWN, and never let a bid fall below 1 (mirrors the RPC).
     const reduced = Math.max(1, Math.floor(oldBid / factor))
     const reducedAmount = oldBid - reduced
