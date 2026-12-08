@@ -8,6 +8,7 @@ import { RootState } from "@/redux/store";
 import { PartialUpdateUser } from "@/redux/authSlice";
 import { showToast } from "@/redux/toastSlice";
 import { initializePaystack, generateDepositReference } from "@/lib/paystack";
+import { saveAndLinkEmail } from "@/lib/linkEmail";
 
 const MIN_DEPOSIT = 1000;
 
@@ -20,6 +21,12 @@ const Wallet = () => {
   const [amount, setAmount] = useState<string>("");
   const [amountError, setAmountError] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
+  // Accounts made with a phone number have no email yet, and Paystack needs
+  // one. It is asked for here, saved to the profile, and the top-up continues.
+  const [emailModalActive, setEmailModalActive] = useState(false);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
 
   const balance = user?.cash_balance ?? 0;
   const numericAmount = Number(amount);
@@ -54,14 +61,22 @@ const Wallet = () => {
     }
   };
 
-  const handleTopUp = async () => {
-    if (!user?.id || !user?.email) {
+  const handleTopUp = async (emailOverride?: string) => {
+    if (!user?.id) {
       showError("You must be signed in to deposit.");
       return;
     }
 
     if (!amount || !Number.isFinite(numericAmount) || numericAmount < MIN_DEPOSIT) {
       setAmountError(`Minimum deposit is ₦${MIN_DEPOSIT}.`);
+      return;
+    }
+
+    const email = emailOverride ?? user.email;
+    if (!email) {
+      setEmailError("");
+      setDepositModalActive(false);
+      setEmailModalActive(true);
       return;
     }
 
@@ -79,7 +94,7 @@ const Wallet = () => {
       await initializePaystack(
         {
           key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
-          email: user.email,
+          email,
           amount: Math.round(numericAmount * 100), // Paystack uses kobo
           currency: "NGN",
           reference,
@@ -98,6 +113,26 @@ const Wallet = () => {
       setIsProcessing(false);
       showError("Could not open the payment window. Please try again.");
     }
+  };
+
+  const saveEmailAndTopUp = async () => {
+    if (!user?.id) return;
+    setSavingEmail(true);
+    const result = await saveAndLinkEmail(user.id, emailInput, "/profile/wallet");
+    setSavingEmail(false);
+    if (!result.ok) {
+      setEmailError(result.error);
+      return;
+    }
+    dispatch(PartialUpdateUser({ email: result.email }));
+    setEmailModalActive(false);
+    if (result.confirmationSent) {
+      dispatch(showToast({
+        type: "success",
+        message: `We've sent a link to ${result.email}. Confirm it so you can reset your password if you ever forget it.`,
+      }));
+    }
+    void handleTopUp(result.email);
   };
 
   return (
@@ -152,7 +187,38 @@ const Wallet = () => {
           <Button
             text={isProcessing ? "Processing..." : "Top Up"}
             classname="w-full py-3"
-            onClick={isProcessing ? undefined : handleTopUp}
+            onClick={isProcessing ? undefined : () => void handleTopUp()}
+          />
+        </div>
+      </DrawerModal>
+
+      {/* Email needed for payment (accounts made with a phone number) */}
+      <DrawerModal isActive={emailModalActive} setIsActive={setEmailModalActive}>
+        <h2 className="text-xl font-bold text-[#111827] mb-4">Add your email</h2>
+        <p className="text-gray-500 mb-3">
+          Our payment partner, Paystack, needs an email address to send your receipt. We&apos;ll save it to your account.
+        </p>
+        <div className="space-y-10">
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Email</label>
+            <input
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={emailInput}
+              onChange={(e) => {
+                setEmailInput(e.target.value);
+                if (emailError) setEmailError("");
+              }}
+              placeholder="john@africa.com"
+              className="w-full px-4 py-3 border border-gray-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#111827]"
+            />
+            {emailError && <span className="text-red-500 text-sm mt-1 block">{emailError}</span>}
+          </div>
+          <Button
+            text={savingEmail ? "Saving..." : "Save and Top Up"}
+            classname="w-full py-3"
+            onClick={savingEmail ? undefined : () => void saveEmailAndTopUp()}
           />
         </div>
       </DrawerModal>

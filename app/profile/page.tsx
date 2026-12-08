@@ -74,7 +74,7 @@ export default function ProfilePage() {
       {/* Hero Section */}
       <div className="mb-7 text-center">
         <h2 className="text-2xl font-bold">Hi,</h2>
-        <p className="text-gray-400 mt-1 font-medium">{user?.firstname || user?.email}</p>
+        <p className="text-gray-400 mt-1 font-medium">{user?.firstname || user?.email || user?.phone}</p>
       </div>
 
       {/* Menu List */}
