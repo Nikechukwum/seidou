@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { RootState } from '@/redux/store'
@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import { PartialUpdateUser, UserState } from '@/redux/authSlice'
 import { showToast } from '@/redux/toastSlice'
+import { EmailLinkStatus, getEmailLinkStatus, saveAndLinkEmail } from '@/lib/linkEmail'
 
 export default function MyDetailsPage() {
     const [loading, setLoading] = useState(false)
@@ -17,6 +18,35 @@ export default function MyDetailsPage() {
     const { user } = useSelector(
         (state: RootState) => state.auth
     );
+
+  // Phone accounts can link an email here (it becomes their login email once
+  // confirmed, so Forgot Password can reach them). Email accounts see their
+  // email read-only, as before.
+  const [emailStatus, setEmailStatus] = useState<EmailLinkStatus | null>(null)
+  const [emailInput, setEmailInput] = useState(user?.email ?? '')
+  const [linking, setLinking] = useState(false)
+  useEffect(() => {
+    void getEmailLinkStatus().then(setEmailStatus)
+  }, [])
+
+  const handleLinkEmail = async () => {
+    if (!user?.id) return
+    setLinking(true)
+    const result = await saveAndLinkEmail(user.id, emailInput, '/profile/my-details')
+    setLinking(false)
+    if (!result.ok) {
+      dispatch(showToast({ type: 'error', message: result.error }))
+      return
+    }
+    dispatch(PartialUpdateUser({ email: result.email }))
+    setEmailStatus(await getEmailLinkStatus())
+    dispatch(showToast({
+      type: 'success',
+      message: result.confirmationSent
+        ? `We've sent a link to ${result.email}. Open it to finish linking your email.`
+        : 'Email saved',
+    }))
+  }
 
   const [profile, setProfile] = useState({
     firstname: user?.firstname,
@@ -115,15 +145,45 @@ export default function MyDetailsPage() {
             />
             </div>
 
-            {/* Email - Read Only (Auth handled) */}
+            {/* Email: read-only once it is the login email; phone accounts
+                without a confirmed one can link it here */}
             <div>
             <label className="block text-sm font-medium text-gray-400 uppercase">Email Address</label>
+            {emailStatus === null || emailStatus.kind === 'set' ? (
             <input 
                 type="email" 
-                value={user?.email} 
+                value={emailStatus?.kind === 'set' ? emailStatus.email : (user?.email ?? '')} 
                 disabled 
                 className="w-full font-medium border-b border-gray-200 py-2 text-black cursor-not-allowed"
             />
+            ) : (
+            <>
+            <div className="flex items-center gap-3">
+                <input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="john@africa.com"
+                    className="min-w-0 flex-1 font-medium border-b border-gray-300 py-2 focus:border-black outline-none"
+                />
+                <button
+                    type="button"
+                    onClick={linking ? undefined : () => void handleLinkEmail()}
+                    disabled={linking}
+                    className="shrink-0 rounded-full bg-black px-4 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                >
+                    {linking ? 'Sending...' : emailStatus.kind === 'pending' ? 'Resend link' : 'Link email'}
+                </button>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+                {emailStatus.kind === 'pending'
+                    ? `Check ${emailStatus.email} and open the link to finish. You need it to reset your password.`
+                    : 'Add your email so you can reset your password if you forget it.'}
+            </p>
+            </>
+            )}
             </div>
 
             {/* Phone Number */}
