@@ -13,9 +13,9 @@ import useAuth from "@/hooks/useAuth";
 
 // Each pack is paid for in Naira from the main wallet and credits Bidding Currency (BC)
 const BIDPACKS = [
-    { name: 'Bidpack - Starter', credits: 100000, short: '100K', naira: 10 },
-    { name: 'Bidpack - Pro', credits: 1000000, short: '1M', naira: 100 },
-    { name: 'Bidpack - Mega', credits: 10000000, short: '10M', naira: 1000 },
+    { name: 'Bidpack — Starter', credits: 100000, short: '100K', naira: 10 },
+    { name: 'Bidpack — Pro', credits: 1000000, short: '1M', naira: 100 },
+    { name: 'Bidpack — Mega', credits: 10000000, short: '10M', naira: 1000 },
 ];
 type Bidpack = typeof BIDPACKS[number];
 
@@ -88,13 +88,15 @@ const AuctionStore = () => {
                         <div className="grid grid-cols-2 gap-3">
                             <Button
                                 size="sm"
+                                bordered
+                                classname="border-2! border-black!"
                                 text={purchasing === pack.name ? "Processing..." : `Pay ₦${pack.naira.toLocaleString()}`}
                                 onClick={() => handleBuy(pack)}
                             />
                             <Button
                                 size="sm"
-                                bordered
                                 text="Price Chop"
+                                classname="bg-green-600! active:bg-green-700!"
                                 onClick={() => setUnderConstruction(true)}
                             />
                         </div>
