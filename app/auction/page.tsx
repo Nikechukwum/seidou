@@ -21,7 +21,7 @@ const AuctionPage = () => {
         <PageLayout 
         pageTitle="Land Wars" 
         className="px-4 bg-[#f5f5f5]" 
-        noBackButton
+        backNavigationType="forceToHome"
         extraButton={
             <button onClick={()=>{setDrawer(true)}}>
                 <Bars3Icon className="size-7"/>
