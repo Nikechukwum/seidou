@@ -132,7 +132,8 @@ const FOOTER_LINKS = [
       {
          label: 'Land Wars',
          icon: 'gavel',
-         href: '/auction',
+         // Opens the loading screen, which then goes on to /auction
+         href: '/land-wars',
       },
       {
          label: 'Mini Apps',

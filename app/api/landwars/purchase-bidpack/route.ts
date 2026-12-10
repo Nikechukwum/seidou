@@ -19,6 +19,11 @@ export async function POST(request: NextRequest) {
     if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
       return NextResponse.json({ error: 'credit_amount must be greater than 0.' }, { status: 400 })
     }
+    // Every bidpack is priced at 10,000 BC per ₦1; refuse any other ratio so the
+    // client can't ask for more credits than it pays for.
+    if (creditAmount !== nairaAmount * 10000) {
+      return NextResponse.json({ error: 'Invalid bidpack.' }, { status: 400 })
+    }
 
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()

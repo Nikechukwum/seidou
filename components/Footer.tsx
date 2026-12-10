@@ -37,7 +37,7 @@ export const Footer = ({}: Props) => {
     if (href === '/app-center') {
       return pathname === '/app-center' || pathname === '/app-center/apps';
     }
-    if (href === '/auction') {
+    if (href === '/land-wars') {
       return pathname.startsWith('/auction') || pathname.startsWith('/land-wars');
     }
     if (href === '/profile') {
@@ -53,7 +53,10 @@ export const Footer = ({}: Props) => {
       // Has its own sticky Continue button, which the footer would cover
       '/onboarding',
       // Seidou Social onboarding — same reason
-      '/app-center/apps/seidou-social/onboarding'
+      '/app-center/apps/seidou-social/onboarding',
+      // Land Wars loading screen and the Land Wars page itself (back arrow only)
+      '/land-wars',
+      '/auction',
    ]
    // Matches any /auction/free-auction/<something> (table page) — robust to quirks
    const isTablePage = /^\/auction\/free-auction\//.test(pathname) && !pathname.endsWith('/free-auction')
