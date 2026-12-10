@@ -34,18 +34,19 @@ const LandWarsLoading = () => {
     }, [router]);
 
     return (
-        <div className="fixed inset-0 z-50 mx-auto max-w-md bg-white flex flex-col items-center justify-center px-10">
-            <h1 className="text-center text-6xl font-black leading-[0.95] tracking-tight text-black">
-                Land<br />Wars
+        <div className="fixed inset-0 z-50 mx-auto max-w-md bg-white flex flex-col items-center justify-center px-4">
+            {/* One line, scaled to the screen width so it never wraps */}
+            <h1 className="whitespace-nowrap text-center text-[clamp(2.75rem,17vw,5rem)] font-black leading-none tracking-tighter text-black">
+                Land Wars
             </h1>
 
-            <div className="mt-12 w-full h-3 rounded-full bg-gray-200 overflow-hidden">
+            <div className="mt-8 w-[62%] h-2.5 rounded-full bg-gray-200 overflow-hidden">
                 <div
                     className="h-full rounded-full bg-black"
                     style={{ width: `${progress}%` }}
                 />
             </div>
-            <span className="mt-3 text-base font-semibold text-black tabular-nums">{progress}%</span>
+            <span className="mt-4 text-base font-medium text-black tabular-nums">{progress}%</span>
         </div>
     );
 }
