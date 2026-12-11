@@ -57,6 +57,9 @@ export const Footer = ({}: Props) => {
       // Land Wars loading screen and the Land Wars page itself (back arrow only)
       '/land-wars',
       '/auction',
+      // Wallet flows with their own sticky button
+      '/profile/wallet/withdraw',
+      '/profile/wallet/fund-airtime',
    ]
    // Matches any /auction/free-auction/<something> (table page) — robust to quirks
    const isTablePage = /^\/auction\/free-auction\//.test(pathname) && !pathname.endsWith('/free-auction')
