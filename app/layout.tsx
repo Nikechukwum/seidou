@@ -5,6 +5,7 @@ import StoreProvider from "@/redux/StoreProvider";
 import { Footer } from "@/components/Footer";
 import { Toast } from "@/components/Toast";
 import { SoundEffects } from "@/components/SoundEffects";
+import { BackgroundMusic } from "@/components/BackgroundMusic";
 
 export const metadata: Metadata = {
   title: "Seidou",
@@ -41,6 +42,7 @@ export default async function RootLayout({
         <StoreProvider>
           <Toast />
           <SoundEffects />
+          <BackgroundMusic />
           <div id="main" className="max-w-md mx-auto overflow-scroll h-screen bg-white">
             {children}
             <Footer />
