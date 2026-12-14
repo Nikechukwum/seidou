@@ -3,14 +3,15 @@
 import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
 
-// Land Wars background music: starts on the loading screen, carries on through
-// the main menu, store, tables and games, and stops when the user leaves Land
-// Wars. One <audio> element for the whole app, so moving between Land Wars
+// Land Wars background music: starts when Land Wars opens after the loading
+// screen (the loading screen itself is silent), carries on through the main
+// menu, store, tables and games, and stops when the user leaves Land Wars. One <audio> element for the whole app, so moving between Land Wars
 // pages never restarts the track.
 // Phones get the AAC version (~1 MB instead of the ~10 MB WAV) to save data.
 const MUSIC_WAV = '/sounds/combined_longer_loop_background_louder_plus.wav'
 const MUSIC_AAC = '/sounds/combined_longer_loop_background_louder_plus.aac'
-const LAND_WARS_PATH = /^\/(auction|land-wars)(\/|$)/
+// Everything under /auction and /land-wars/..., but not the /land-wars loading screen
+const MUSIC_PATH = /^\/(auction(\/|$)|land-wars\/)/
 
 let music: HTMLAudioElement | null = null
 
@@ -38,7 +39,7 @@ function getMusic(): HTMLAudioElement {
 
 export function BackgroundMusic() {
     const pathname = usePathname()
-    const inLandWars = LAND_WARS_PATH.test(pathname)
+    const inLandWars = MUSIC_PATH.test(pathname)
 
     useEffect(() => {
         if (!inLandWars) {
