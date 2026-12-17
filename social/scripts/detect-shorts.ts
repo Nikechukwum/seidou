@@ -2,6 +2,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import postgres from "postgres";
+import { findShorts } from "@/social/lib/youtube-shorts";
 
 /**
  * Finds YouTube Shorts among imported videos and moves them to /shorts.
@@ -9,43 +10,14 @@ import postgres from "postgres";
  *   npm run social:detect-shorts             mark the shorts it finds
  *   npm run social:detect-shorts -- --dry    only report, change nothing
  *
- * The JSON import pipeline stores every YouTube link as watch?v=<id>, so the
- * database cannot tell a short from a long video (it only spots /shorts/
- * links). YouTube can: https://www.youtube.com/shorts/<id> answers 200 for a
- * short and redirects (303) to watch?v=<id> for anything else. This asks that
- * for every imported YouTube video still marked kind = 'video'.
- *
- * Only a plain 200 marks a short; a redirect leaves the video as it is, and
- * any other answer (rate limit, network error) is reported and skipped, so a
- * long video is never moved by mistake. Safe to re-run after every import;
- * shorts already marked are not checked again (and stay shorts — see
- * migrations/0006_keep_shorts.sql).
+ * Checks every imported YouTube video still marked kind = 'video' (see
+ * social/lib/youtube-shorts.ts for how). This runs on its own after each
+ * import (migrations/0007_auto_detect_shorts.sql calls
+ * app/api/social/detect-shorts); this script is for catching up by hand.
+ * Safe to re-run: shorts already marked are not checked again.
  *
  * Needs DATABASE_URL in .env.local.
  */
-
-const CONCURRENCY = 8;
-const TIMEOUT_MS = 15_000;
-
-type Verdict = "short" | "video" | "unknown";
-
-async function checkYouTube(id: string): Promise<Verdict> {
-  try {
-    const res = await fetch(`https://www.youtube.com/shorts/${encodeURIComponent(id)}`, {
-      method: "HEAD",
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      // Without it YouTube answers every request with its cookie-consent page
-      headers: { Cookie: "SOCS=CAI" },
-    });
-    if (res.status === 200) return "short";
-    const location = res.headers.get("location") ?? "";
-    if (res.status >= 300 && res.status < 400 && /\/watch\?v=/.test(location)) return "video";
-    return "unknown";
-  } catch {
-    return "unknown";
-  }
-}
 
 async function main() {
   const dry = process.argv.includes("--dry");
@@ -54,8 +26,8 @@ async function main() {
   const sql = postgres(url, { prepare: false, max: 2 });
 
   try {
-    const rows = await sql<{ id: string; youtube_id: string; channel: string; title: string }[]>`
-      select v.id, v.youtube_id, u.display_name as channel, v.title
+    const rows = await sql<{ id: string; youtube_id: string; channel: string }[]>`
+      select v.id, v.youtube_id, u.display_name as channel
         from public.videos v
         join public.users u on u.id = v.user_id
        where v.kind = 'video'
@@ -65,20 +37,9 @@ async function main() {
     `;
     console.log(`Checking ${rows.length} imported YouTube videos marked as long videos${dry ? " (dry run)" : ""}...`);
 
-    const shorts: (typeof rows)[number][] = [];
-    let unknown = 0;
-    let next = 0;
-    let done = 0;
-    const worker = async () => {
-      while (next < rows.length) {
-        const row = rows[next++];
-        const verdict = await checkYouTube(row.youtube_id);
-        if (verdict === "short") shorts.push(row);
-        else if (verdict === "unknown") unknown++;
-        if (++done % 100 === 0) console.log(`  ${done}/${rows.length}`);
-      }
-    };
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    const { shorts, unknown } = await findShorts([...rows], (done, total) => {
+      if (done % 100 === 0) console.log(`  ${done}/${total}`);
+    });
 
     const perChannel = new Map<string, number>();
     for (const s of shorts) perChannel.set(s.channel, (perChannel.get(s.channel) ?? 0) + 1);
