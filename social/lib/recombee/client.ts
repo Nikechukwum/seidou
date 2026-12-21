@@ -10,6 +10,8 @@ import { ApiClient, errors, type requests } from "recombee-api-client";
  */
 
 const MAX_ATTEMPTS = 3;
+// The client allows most requests 1 second, which a first connection can exceed
+const MIN_TIMEOUT_MS = 5000;
 
 let client: ApiClient | null | undefined;
 
@@ -43,15 +45,19 @@ const isRetryable = (err: unknown): boolean => {
 };
 
 /** Sends a request, retrying timeouts, rate limits and server errors. Throws if it still fails. */
-export async function sendRecombee(request: requests.Request): Promise<unknown> {
+export async function sendRecombee(
+  request: requests.Request,
+  { attempts = MAX_ATTEMPTS, timeoutMs = Math.max(request.timeout, MIN_TIMEOUT_MS) } = {}
+): Promise<unknown> {
   const recombee = getRecombeeClient();
   if (!recombee) throw new Error("Recombee is not configured.");
 
+  request.timeout = timeoutMs;
   for (let attempt = 1; ; attempt++) {
     try {
       return await recombee.send(request);
     } catch (err) {
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(err)) throw err;
+      if (attempt >= attempts || !isRetryable(err)) throw err;
       await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
     }
   }

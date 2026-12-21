@@ -1,5 +1,8 @@
 export const DEFAULT_LIMIT = 5;
 
+/** Videos per page on Home. */
+export const HOME_FEED_LIMIT = 10;
+
 /** Verticals per page on the dedicated /shorts player. */
 export const SHORTS_FEED_LIMIT = 10;
 

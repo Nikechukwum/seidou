@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { HydrateClient, trpc } from "@/social/trpc/server";
-import { DEFAULT_LIMIT, socialPath } from "@/social/constants";
+import { HOME_FEED_LIMIT, socialPath } from "@/social/constants";
 import { HomeView } from "@/social/modules/home/ui/views/home-view";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +22,9 @@ const SeidouSocialPage = async ({ searchParams }: PageProps) => {
   // and stream in, while the client components below suspend on the same keys.
   // makeQueryClient dehydrates pending queries, which is what makes this work.
   void trpc.categories.getMany.prefetch();
-  void trpc.videos.getMany.prefetchInfinite({
+  void trpc.home.getFeed.prefetchInfinite({
     categoryId,
-    kind: "video",
-    limit: DEFAULT_LIMIT,
+    limit: HOME_FEED_LIMIT,
   });
 
   return (
