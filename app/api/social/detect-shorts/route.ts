@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { sql } from 'drizzle-orm'
 import { db } from '@/social/db'
 import { findShorts } from '@/social/lib/youtube-shorts'
+import { trySyncRecombeeItems } from '@/social/lib/recombee/sync-items'
 
 // ============================================================================
 // POST /api/social/detect-shorts   { batch_id?: uuid, dry?: boolean }
@@ -66,6 +67,13 @@ export async function POST(request: NextRequest) {
                    and kind = 'video'
             `)
             moved = updated.count ?? shorts.length
+        }
+
+        // The import is sorted now, so send its videos to Recombee
+        if (!dry) {
+            after(() => trySyncRecombeeItems(
+                batchId ? { importBatchId: batchId } : { ids: shorts.map((s) => s.id) }
+            ))
         }
 
         console.log('[social/detect-shorts]', { batchId, checked: rows.length, shorts: shorts.length, moved, unknown, dry })

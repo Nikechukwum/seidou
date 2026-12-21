@@ -12,7 +12,8 @@
     "social:import-videos": "tsx social/scripts/import-videos.ts",
     "social:sync-youtube-stats": "tsx social/scripts/sync-youtube-stats.ts",
     "social:detect-shorts": "tsx social/scripts/detect-shorts.ts",
-    "social:recombee-users": "tsx social/scripts/recombee-users.ts"
+    "social:recombee-users": "tsx social/scripts/recombee-users.ts",
+    "social:recombee-items": "tsx --conditions=react-server social/scripts/recombee-items.ts"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
