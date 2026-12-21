@@ -22,6 +22,7 @@ Create two scenarios. For both: type **Ranked List**, endpoint **Items to User**
 |---|---|---|
 | Name (exactly) | `home` | `shorts` |
 | Logic | `recombee:homepage` | `recombee:swiping-feed` |
+| Logic settings | None | `creationTimestamp`: `published_at` (required) |
 | Filters and boosters | None: the app sends them | None: the app sends them |
 
 Then add this constraint to both:
