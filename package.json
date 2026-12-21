@@ -11,7 +11,8 @@
     "social:seed-categories": "tsx social/scripts/seed-categories.ts",
     "social:import-videos": "tsx social/scripts/import-videos.ts",
     "social:sync-youtube-stats": "tsx social/scripts/sync-youtube-stats.ts",
-    "social:detect-shorts": "tsx social/scripts/detect-shorts.ts"
+    "social:detect-shorts": "tsx social/scripts/detect-shorts.ts",
+    "social:recombee-users": "tsx social/scripts/recombee-users.ts"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
@@ -53,10 +54,11 @@
     "react-instantsearch": "^7.29.0",
     "react-paystack": "^6.0.0",
     "react-redux": "^9.2.0",
-    "vosk-browser": "^0.0.8",
+    "recombee-api-client": "^6.3.0",
     "server-only": "^0.0.1",
     "superjson": "^2.2.6",
     "tailwind-merge": "^3.6.0",
+    "vosk-browser": "^0.0.8",
     "zod": "^3.25.76"
   },
   "devDependencies": {

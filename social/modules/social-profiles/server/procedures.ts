@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 
@@ -8,6 +10,8 @@ import {
   createTRPCRouter,
   protectedProcedure,
 } from "@/social/trpc/init";
+import { syncRecombeeUser } from "@/social/lib/recombee/sync-user";
+import { deviceFromHeaders } from "@/social/lib/recombee/users";
 import { SOCIAL_CATEGORIES } from "@/social/modules/explore/constants";
 
 import { GENDER_OPTIONS, MIN_INTERESTS } from "../constants";
@@ -114,6 +118,11 @@ export const socialProfilesRouter = createTRPCRouter({
             },
           });
       });
+
+      // Recombee personalises the feed from these answers. Sent after the
+      // response, so a slow or failed call never holds up onboarding.
+      const device = deviceFromHeaders(await headers());
+      after(() => syncRecombeeUser(ctx.user.id, device));
 
       return { success: true };
     }),
