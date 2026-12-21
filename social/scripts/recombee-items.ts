@@ -7,7 +7,7 @@ import { sendRecombee } from "@/social/lib/recombee/client";
 import { ITEM_PROPERTIES } from "@/social/lib/recombee/items";
 
 /**
- * Sets up the item properties in Recombee and uploads every public video and
+ * Sets up the item properties and creator groups in Recombee and uploads every public video and
  * Short. The app keeps them up to date afterwards.
  *
  *   npm run social:recombee-items -- --dry    only report
@@ -29,6 +29,19 @@ async function main() {
     if (current) throw new Error(`Recombee has "${name}" as ${current}, expected ${type}.`);
     console.log(`${dry ? "Would create" : "Creating"} item property ${name} (${type})`);
     if (!dry) await sendRecombee(new requests.AddItemProperty(name, type, role ? { role } : undefined));
+  }
+
+  // Groups items by creator, for the "Maximum Items per Segment" constraint
+  const { segmentations } = (await sendRecombee(new requests.ListSegmentations("items"))) as {
+    segmentations: { segmentationId: string }[];
+  };
+  if (!segmentations.some((s) => s.segmentationId === "creator")) {
+    console.log(`${dry ? "Would create" : "Creating"} segmentation creator`);
+    if (!dry) {
+      await sendRecombee(
+        new requests.CreatePropertyBasedSegmentation("creator", "items", "creator_key", { title: "Creator" })
+      );
+    }
   }
 
   // Imported here: the database module reads DATABASE_URL as it loads

@@ -24,6 +24,8 @@ interface UseWatchTrackingProps {
   active?: boolean;
   /** Shown by a swiping feed rather than opened by the viewer. */
   autoPresented?: boolean;
+  /** The recommendation it came from. By default, the one it was opened from. */
+  recommId?: string | null;
 }
 
 /**
@@ -37,6 +39,7 @@ export const useWatchTracking = ({
   videoId,
   active = true,
   autoPresented = false,
+  recommId,
 }: UseWatchTrackingProps) => {
   const { isSignedIn } = useViewer();
   const viewing = useRef<Viewing | null>(null);
@@ -71,7 +74,7 @@ export const useWatchTracking = ({
           portion: Math.round(meter.portion * 1000) / 1000,
           seconds,
           autoPresented,
-          recommId: autoPresented ? undefined : getRecommendation(videoId),
+          recommId: recommId ?? (autoPresented ? undefined : getRecommendation(videoId)),
         });
       },
     };
@@ -91,7 +94,7 @@ export const useWatchTracking = ({
       current.report();
       viewing.current = null;
     };
-  }, [videoId, active, autoPresented]);
+  }, [videoId, active, autoPresented, recommId]);
 
   return useCallback((sample: PlaybackSample) => {
     const current = viewing.current;

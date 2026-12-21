@@ -11,7 +11,7 @@ import { subscriptionsRouter } from '@/social/modules/subscriptions/server/proce
 import { videoReactionsRouter } from '@/social/modules/video-reactions/server/procedures';
 import { commentReactionsRouter } from '@/social/modules/comment-reactions/server/procedures';
 import { watchRewardsRouter } from '@/social/modules/watch-rewards/server/procedures';
-import { homeRouter } from '@/social/modules/home/server/procedures';
+import { feedRouter } from '@/social/modules/feed/server/procedures';
 import { exploreRouter } from '@/social/modules/explore/server/procedures';
 import { socialProfilesRouter } from '@/social/modules/social-profiles/server/procedures';
 
@@ -19,7 +19,7 @@ import { createTRPCRouter } from '../init';
 
 /** Every router. */
 export const appRouter = createTRPCRouter({
-  home: homeRouter,
+  feed: feedRouter,
   users: usersRouter,
   videos: videosRouter,
   studio: studioRouter,

@@ -24,6 +24,8 @@ import { ShortActions } from "./short-actions";
 
 interface ShortItemProps {
   video: VideoGetManyOutput["items"][number];
+  /** The recommendation it came from, if any. */
+  recommId: string | null;
   isMuted: boolean;
   onToggleMute: () => void;
   onComment: () => void;
@@ -36,6 +38,7 @@ interface ShortItemProps {
  */
 export const ShortItem = ({
   video,
+  recommId,
   isMuted,
   onToggleMute,
   onComment,
@@ -77,6 +80,7 @@ export const ShortItem = ({
     videoId: video.id,
     active: isActive,
     autoPresented: true,
+    recommId,
   });
 
   // Browsers only allow muted autoplay, so the embed always starts muted and

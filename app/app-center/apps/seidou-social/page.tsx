@@ -22,7 +22,8 @@ const SeidouSocialPage = async ({ searchParams }: PageProps) => {
   // and stream in, while the client components below suspend on the same keys.
   // makeQueryClient dehydrates pending queries, which is what makes this work.
   void trpc.categories.getMany.prefetch();
-  void trpc.home.getFeed.prefetchInfinite({
+  void trpc.feed.getForYou.prefetchInfinite({
+    kind: "video",
     categoryId,
     limit: HOME_FEED_LIMIT,
   });

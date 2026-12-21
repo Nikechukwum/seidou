@@ -30,15 +30,24 @@ export const ShortsFeedSection = ({ onComment }: ShortsFeedSectionProps) => {
 };
 
 const ShortsFeedSectionSuspense = ({ onComment }: ShortsFeedSectionProps) => {
-  const [shorts, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
+  const [shorts, query] = trpc.feed.getForYou.useSuspenseInfiniteQuery(
     { kind: "short", limit: SHORTS_FEED_LIMIT },
-    { getNextPageParam: (lastPage) => lastPage.nextCursor }
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      // Every fetch is a new selection, which would swap the short being watched
+      staleTime: Infinity,
+    }
   );
 
   // Shared across shorts so unmuting once carries on as the viewer scrolls.
   const [isMuted, setIsMuted] = useState(true);
 
-  const items = shorts.pages.flatMap((page) => page.items);
+  // A new list, started when the old one expired, can repeat a short
+  const items = [
+    ...new Map(
+      shorts.pages.flatMap((page) => page.items).map((video) => [video.id, video])
+    ).values(),
+  ];
 
   if (items.length === 0) {
     return (
@@ -54,6 +63,7 @@ const ShortsFeedSectionSuspense = ({ onComment }: ShortsFeedSectionProps) => {
         <ShortItem
           key={video.id}
           video={video}
+          recommId={video.recommId}
           isMuted={isMuted}
           onToggleMute={() => setIsMuted((muted) => !muted)}
           onComment={() => onComment(video.id)}

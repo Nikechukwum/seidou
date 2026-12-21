@@ -49,8 +49,8 @@ const HomeVideosSectionSkeleton = () => {
 };
 
 const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
-  const [videos, query] = trpc.home.getFeed.useSuspenseInfiniteQuery(
-    { categoryId, limit: HOME_FEED_LIMIT },
+  const [videos, query] = trpc.feed.getForYou.useSuspenseInfiniteQuery(
+    { kind: "video", categoryId, limit: HOME_FEED_LIMIT },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       // Every fetch is a new selection. Without this, coming back from a
@@ -62,9 +62,7 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
   // A new list, started when the old one expired, can repeat a video
   const items = [
     ...new Map(
-      videos.pages.flatMap((page) =>
-        page.items.map((video) => [video.id, { video, recommId: page.recommId }] as const)
-      )
+      videos.pages.flatMap((page) => page.items).map((video) => [video.id, video])
     ).values(),
   ];
 
@@ -80,10 +78,10 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
     <div>
       {/* Single column: the shell is max-w-md, so a grid has nowhere to go. */}
       <div className="flex flex-col gap-6 px-4">
-        {items.map(({ video, recommId }) => (
+        {items.map((video) => (
           <div
             key={video.id}
-            onClickCapture={() => rememberRecommendation(video.id, recommId)}
+            onClickCapture={() => rememberRecommendation(video.id, video.recommId)}
           >
             <VideoGridCard data={video} />
           </div>
