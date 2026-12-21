@@ -15,11 +15,14 @@ import { useViewer } from "@/social/hooks/use-viewer";
 import { UserAvatar } from "@/social/components/user-avatar";
 import { isOptimizableImage } from "@/social/lib/image";
 import { THUMBNAIL_FALLBACK } from "@/social/modules/videos/constants";
+import { useWatchTracking } from "@/social/modules/watch-tracking/use-watch-tracking";
+import {
+  useYouTubePlayback,
+  YOUTUBE_ORIGIN,
+} from "@/social/modules/watch-tracking/use-youtube-playback";
 import { getYouTubeId } from "@/social/modules/videos/ui/components/video-player";
 
 import { VideoGetManyOutput } from "../../../videos/types";
-
-const YOUTUBE_ORIGIN = "https://www.youtube-nocookie.com";
 
 interface ShortItemProps {
   video: VideoGetManyOutput["items"][number];
@@ -42,7 +45,6 @@ export const ShortItem = ({
   const ref = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isActive, setIsActive] = useState(false);
-  const [isPlayerReady, setIsPlayerReady] = useState(false);
   const { isLoaded, isSignedIn } = useViewer();
   const createView = trpc.videoViews.create.useMutation();
   const recordedView = useRef(false);
@@ -61,8 +63,8 @@ export const ShortItem = ({
     return () => observer.disconnect();
   }, []);
 
-  // The embed cannot report playback, so a short counts as viewed once the
-  // viewer actually reaches it. video_views is unique per (user, video).
+  // A short counts as viewed once the viewer actually reaches it. video_views
+  // is unique per (user, video).
   useEffect(() => {
     if (!isActive || !isLoaded || !isSignedIn) return;
     if (recordedView.current) return;
@@ -73,43 +75,24 @@ export const ShortItem = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, isLoaded, isSignedIn, video.id]);
 
+  const trackProgress = useWatchTracking({
+    videoId: video.id,
+    active: isActive,
+    autoPresented: true,
+  });
+
   // Browsers only allow muted autoplay, so the embed always starts muted and
   // the viewer's sound choice is applied over the iframe API once the player
   // reports ready. Commands posted before then are dropped.
-  useEffect(() => {
-    if (!isActive) {
-      setIsPlayerReady(false);
-      return;
-    }
-
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== YOUTUBE_ORIGIN) return;
-      if (event.source !== iframeRef.current?.contentWindow) return;
-      try {
-        const data =
-          typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (data?.event === "onReady") setIsPlayerReady(true);
-      } catch {
-        // Not a player message.
-      }
-    };
-
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [isActive]);
+  const isPlayerReady = useYouTubePlayback(iframeRef, {
+    enabled: isActive && !!youTubeId,
+    onProgress: trackProgress,
+  });
 
   useEffect(() => {
     if (!isPlayerReady) return;
     postPlayerCommand(iframeRef.current, isMuted ? "mute" : "unMute");
   }, [isPlayerReady, isMuted]);
-
-  // The player only starts emitting events after a "listening" handshake.
-  const handleIframeLoad = () => {
-    iframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "listening", id: video.id, channel: "widget" }),
-      YOUTUBE_ORIGIN
-    );
-  };
 
   const poster = video.thumbnailUrl || THUMBNAIL_FALLBACK;
 
@@ -121,7 +104,6 @@ export const ShortItem = ({
       {isActive && youTubeId ? (
         <iframe
           ref={iframeRef}
-          onLoad={handleIframeLoad}
           src={`${YOUTUBE_ORIGIN}/embed/${youTubeId}?autoplay=1&mute=1&loop=1&playlist=${youTubeId}&controls=0&modestbranding=1&playsinline=1&rel=0&enablejsapi=1`}
           title={video.title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

@@ -5,6 +5,7 @@ import { ErrorBoundary } from "react-error-boundary";
 
 import { trpc } from "@/social/trpc/client";
 import { useViewer } from "@/social/hooks/use-viewer";
+import { useWatchTracking } from "@/social/modules/watch-tracking/use-watch-tracking";
 import { useWatchReward } from "@/social/modules/watch-rewards/hooks/use-watch-reward";
 
 import { VideoPlayer, VideoPlayerSkeleton } from "../components/video-player";
@@ -53,6 +54,8 @@ const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
   const utils = trpc.useUtils();
   const [video] = trpc.videos.getOne.useSuspenseQuery({ id: videoId });
 
+  const trackProgress = useWatchTracking({ videoId });
+
   // Loyalty reward for watch time. These conditions only avoid pointless
   // requests — the server re-checks every one of them.
   const watchRewardHandlers = useWatchReward({
@@ -90,9 +93,9 @@ const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
     createView.mutate({ videoId });
   };
 
-  // YouTube embeds cannot report a play event to us, so an imported video
-  // records its view when the watch page opens. video_views is unique per
-  // (user, video), so repeat visits neither duplicate nor inflate the count.
+  // An imported video records its view when the watch page opens. video_views
+  // is unique per (user, video), so repeat visits neither duplicate nor
+  // inflate the count.
   const recordedSourceView = useRef(false);
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -116,6 +119,7 @@ const VideoSectionSuspense = ({ videoId }: VideoSectionProps) => {
             sourceUrl={video.sourceUrl}
             thumbnailUrl={video.thumbnailUrl}
             onPlay={handlePlay}
+            onProgress={trackProgress}
             {...watchRewardHandlers}
           />
         </div>

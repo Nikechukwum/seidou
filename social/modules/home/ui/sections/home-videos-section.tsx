@@ -6,6 +6,7 @@ import { ErrorBoundary } from "react-error-boundary";
 import { trpc } from "@/social/trpc/client";
 import { HOME_FEED_LIMIT } from "@/social/constants";
 import { InfiniteScroll } from "@/social/components/infinite-scroll";
+import { rememberRecommendation } from "@/social/modules/watch-tracking/recommended";
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
@@ -61,7 +62,9 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
   // A new list, started when the old one expired, can repeat a video
   const items = [
     ...new Map(
-      videos.pages.flatMap((page) => page.items).map((video) => [video.id, video])
+      videos.pages.flatMap((page) =>
+        page.items.map((video) => [video.id, { video, recommId: page.recommId }] as const)
+      )
     ).values(),
   ];
 
@@ -77,8 +80,13 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
     <div>
       {/* Single column: the shell is max-w-md, so a grid has nowhere to go. */}
       <div className="flex flex-col gap-6 px-4">
-        {items.map((video) => (
-          <VideoGridCard key={video.id} data={video} />
+        {items.map(({ video, recommId }) => (
+          <div
+            key={video.id}
+            onClickCapture={() => rememberRecommendation(video.id, recommId)}
+          >
+            <VideoGridCard data={video} />
+          </div>
         ))}
       </div>
       <InfiniteScroll
