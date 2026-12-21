@@ -1,5 +1,7 @@
 import { requests } from "recombee-api-client";
 
+import { creatorKey } from "./items";
+
 /**
  * What Recombee knows about a user. The Recombee user id is users.id, which
  * never changes. No name, email, phone or date of birth is ever sent.
@@ -12,7 +14,7 @@ export const USER_PROPERTIES = {
   platform: "string", // "android" | "ios" | "desktop"
   account_type: "string", // "creator" once they have uploaded a video, else "viewer"
   signup_date: "timestamp",
-  followed_creators: "set", // filled once subscriptions are sent
+  followed_creators: "set", // creator_key of each channel they subscribe to
 } as const;
 
 export interface RecombeeUserRow {
@@ -22,6 +24,8 @@ export interface RecombeeUserRow {
   interests: string[] | null;
   createdAt: Date | string;
   isCreator: boolean;
+  /** Channels they subscribe to. */
+  following: { userId: string; channel: string; isImportedChannel: boolean }[];
 }
 
 export interface DeviceInfo {
@@ -56,6 +60,8 @@ export function setUserRequest(row: RecombeeUserRow, device: DeviceInfo = {}) {
       country: row.country,
       interests: row.interests ?? [],
       account_type: row.isCreator ? "creator" : "viewer",
+      // An artist's channels share one key, so following Davido covers DavidoVEVO
+      followed_creators: [...new Set(row.following.map(creatorKey))],
       signup_date: new Date(row.createdAt).toISOString(),
       // Left out when unknown, so a backfill never wipes them
       ...(device.language && { language: device.language }),

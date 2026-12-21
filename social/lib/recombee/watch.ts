@@ -1,12 +1,13 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { errors, requests } from "recombee-api-client";
 import { z } from "zod";
 
 import { db } from "@/social/db";
-import { videos, videoWatches } from "@/social/db/schema";
+import { videoWatches } from "@/social/db/schema";
 
 import { getRecombeeClient, sendRecombee } from "./client";
+import { isPublicVideo, sendEngagement } from "./interactions";
 
 const target = {
   videoId: z.string().uuid(),
@@ -18,6 +19,8 @@ const target = {
 export const watchReportSchema = z.discriminatedUnion("type", [
   /** The watch page was opened. */
   z.object({ type: z.literal("open"), ...target }),
+  /** The link was shared or copied. */
+  z.object({ type: z.literal("share"), videoId: target.videoId }),
   z.object({
     type: z.literal("watch"),
     ...target,
@@ -37,15 +40,11 @@ export type WatchReport = z.infer<typeof watchReportSchema>;
 /** Records one report in our database and in Recombee. Never throws. */
 export async function recordWatch(userId: string, report: WatchReport): Promise<void> {
   const { videoId } = report;
+  if (report.type === "share") return sendEngagement(userId, videoId, "share");
   const recommId = report.recommId ?? undefined;
 
   try {
-    const [video] = await db
-      .select({ id: videos.id })
-      .from(videos)
-      .where(and(eq(videos.id, videoId), eq(videos.visibility, "public")))
-      .limit(1);
-    if (!video) return;
+    if (!(await isPublicVideo(videoId))) return;
   } catch (err) {
     console.error("[watch] lookup failed:", err instanceof Error ? err.message : err);
     return;

@@ -2,23 +2,13 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import type { WatchReport } from "@/social/lib/recombee/watch";
 import { useViewer } from "@/social/hooks/use-viewer";
 
 import { getRecommendation } from "./recommended";
+import { sendReport } from "./report";
 import { WatchMeter, type PlaybackSample } from "./watch-meter";
 
 const REPORT_EVERY_MS = 15_000;
-
-/** keepalive lets the request finish even if the page is closing. Failures are ignored. */
-const send = (report: WatchReport) => {
-  fetch("/api/social/watch", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(report),
-    keepalive: true,
-  }).catch(() => {});
-};
 
 interface Viewing {
   viewId: string;
@@ -57,7 +47,7 @@ export const useWatchTracking = ({
     signedIn.current = isSignedIn;
     if (!isSignedIn || !active || autoPresented || openedVideo.current === videoId) return;
     openedVideo.current = videoId;
-    send({ type: "open", videoId, recommId: getRecommendation(videoId) });
+    sendReport({ type: "open", videoId, recommId: getRecommendation(videoId) });
   }, [isSignedIn, active, autoPresented, videoId]);
 
   useEffect(() => {
@@ -74,7 +64,7 @@ export const useWatchTracking = ({
         if (!signedIn.current || seconds <= current.sentSeconds || meter.portion === 0) return;
         current.sentSeconds = seconds;
         current.sentAt = performance.now();
-        send({
+        sendReport({
           type: "watch",
           videoId,
           viewId: current.viewId,

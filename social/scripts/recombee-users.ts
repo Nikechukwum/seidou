@@ -50,7 +50,16 @@ async function main() {
   try {
     const rows = await sql<RecombeeUserRow[]>`
       select u.id, p.gender, p.country, p.interests, u.created_at as "createdAt",
-             exists (select 1 from public.videos v where v.user_id = u.id) as "isCreator"
+             exists (select 1 from public.videos v where v.user_id = u.id) as "isCreator",
+             coalesce((
+               select json_agg(json_build_object(
+                        'userId', c.id, 'channel', c.display_name,
+                        'isImportedChannel', cp.channel_key is not null))
+                 from public.subscriptions s
+                 join public.users c on c.id = s.creator_id
+                 left join public.social_profiles cp on cp.user_id = c.id
+                where s.viewer_id = u.id
+             ), '[]'::json) as following
         from public.social_profiles p
         join public.users u on u.id = p.user_id
        where p.onboarded_at is not null

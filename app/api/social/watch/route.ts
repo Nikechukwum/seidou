@@ -5,7 +5,7 @@ import { recordWatch, watchReportSchema } from '@/social/lib/recombee/watch'
 // ============================================================================
 // POST /api/social/watch
 // ----------------------------------------------------------------------------
-// Watch time from the players (social/modules/watch-tracking). A plain route
+// Opens, watch time and shares (social/modules/watch-tracking). A plain route
 // rather than tRPC, because the last report is sent while the page is closing
 // and must leave at once.
 // ============================================================================

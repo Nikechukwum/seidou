@@ -10,10 +10,10 @@ import { InfiniteScroll } from "@/social/components/infinite-scroll";
 import { ShortItem } from "../components/short-item";
 
 interface ShortsFeedSectionProps {
-  onAction: () => void;
+  onComment: (videoId: string) => void;
 }
 
-export const ShortsFeedSection = ({ onAction }: ShortsFeedSectionProps) => {
+export const ShortsFeedSection = ({ onComment }: ShortsFeedSectionProps) => {
   return (
     <ErrorBoundary
       fallback={
@@ -23,13 +23,13 @@ export const ShortsFeedSection = ({ onAction }: ShortsFeedSectionProps) => {
       }
     >
       <Suspense fallback={<div className="h-[calc(100dvh-60px)] bg-black" />}>
-        <ShortsFeedSectionSuspense onAction={onAction} />
+        <ShortsFeedSectionSuspense onComment={onComment} />
       </Suspense>
     </ErrorBoundary>
   );
 };
 
-const ShortsFeedSectionSuspense = ({ onAction }: ShortsFeedSectionProps) => {
+const ShortsFeedSectionSuspense = ({ onComment }: ShortsFeedSectionProps) => {
   const [shorts, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
     { kind: "short", limit: SHORTS_FEED_LIMIT },
     { getNextPageParam: (lastPage) => lastPage.nextCursor }
@@ -56,7 +56,7 @@ const ShortsFeedSectionSuspense = ({ onAction }: ShortsFeedSectionProps) => {
           video={video}
           isMuted={isMuted}
           onToggleMute={() => setIsMuted((muted) => !muted)}
-          onAction={onAction}
+          onComment={() => onComment(video.id)}
         />
       ))}
       <InfiniteScroll

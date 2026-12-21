@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { UnderConstructionModal } from "@/social/components/under-construction-modal";
+import { ResponsiveModal } from "@/social/components/responsive-modal";
+import { CommentsSection } from "@/social/modules/videos/ui/sections/comments-section";
 
 import { ShortsTopBar } from "../components/shorts-top-bar";
 import { ShortsFeedSection } from "../sections/shorts-feed-section";
@@ -12,7 +13,9 @@ import { ShortsFeedSection } from "../sections/shorts-feed-section";
  * snap type is applied there while the page is open and restored on leave.
  */
 export const ShortsView = () => {
-  const [showComingSoon, setShowComingSoon] = useState(false);
+  // The id stays after closing, so the sheet keeps its content as it slides away
+  const [commentsVideoId, setCommentsVideoId] = useState<string | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
 
   useEffect(() => {
     const main = document.querySelector("#main") as HTMLElement | null;
@@ -36,12 +39,21 @@ export const ShortsView = () => {
   return (
     <div className="min-h-lvh bg-black">
       <ShortsTopBar />
-      <ShortsFeedSection onAction={() => setShowComingSoon(true)} />
-
-      <UnderConstructionModal
-        isActive={showComingSoon}
-        setIsActive={setShowComingSoon}
+      <ShortsFeedSection
+        onComment={(videoId) => {
+          setCommentsVideoId(videoId);
+          setCommentsOpen(true);
+        }}
       />
+
+      <ResponsiveModal title="Comments" open={commentsOpen} onOpenChange={setCommentsOpen}>
+        {/* The drawer blocks touch scrolling, so a long thread scrolls in here */}
+        <div className="max-h-[60dvh] touch-pan-y overflow-y-auto overscroll-contain">
+          {commentsVideoId && (
+            <CommentsSection key={commentsVideoId} videoId={commentsVideoId} alwaysOpen />
+          )}
+        </div>
+      </ResponsiveModal>
     </div>
   );
 };

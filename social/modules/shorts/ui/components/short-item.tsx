@@ -3,9 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
-  HeartIcon,
-  MessageCircleIcon,
-  Share2Icon,
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react";
@@ -23,12 +20,13 @@ import {
 import { getYouTubeId } from "@/social/modules/videos/ui/components/video-player";
 
 import { VideoGetManyOutput } from "../../../videos/types";
+import { ShortActions } from "./short-actions";
 
 interface ShortItemProps {
   video: VideoGetManyOutput["items"][number];
   isMuted: boolean;
   onToggleMute: () => void;
-  onAction: () => void;
+  onComment: () => void;
 }
 
 /**
@@ -40,7 +38,7 @@ export const ShortItem = ({
   video,
   isMuted,
   onToggleMute,
-  onAction,
+  onComment,
 }: ShortItemProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -141,17 +139,12 @@ export const ShortItem = ({
         </button>
       )}
 
-      <div className="absolute bottom-20 right-3 flex flex-col items-center gap-5 text-white">
-        <ActionButton label="Like" onClick={onAction}>
-          <HeartIcon className="size-7" />
-        </ActionButton>
-        <ActionButton label="Comment" onClick={onAction}>
-          <MessageCircleIcon className="size-7" />
-        </ActionButton>
-        <ActionButton label="Share" onClick={onAction}>
-          <Share2Icon className="size-7" />
-        </ActionButton>
-      </div>
+      <ShortActions
+        videoId={video.id}
+        likeCount={video.likeCount}
+        isActive={isActive}
+        onComment={onComment}
+      />
 
       <div className="absolute inset-x-0 bottom-16 pr-16 pl-4 text-white">
         <div className="flex items-center gap-2">
@@ -182,23 +175,3 @@ const postPlayerCommand = (iframe: HTMLIFrameElement | null, func: string) => {
     YOUTUBE_ORIGIN
   );
 };
-
-const ActionButton = ({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-label={label}
-    className="flex flex-col items-center gap-1 transition-transform active:scale-90"
-  >
-    {children}
-    <span className="text-[10px] font-medium">{label}</span>
-  </button>
-);

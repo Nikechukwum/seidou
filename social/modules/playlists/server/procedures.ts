@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, getTableColumns, lt, or, sql } from "drizzle-orm";
@@ -12,6 +13,7 @@ import {
   videos,
   videoViews,
 } from "@/social/db/schema";
+import { sendEngagement } from "@/social/lib/recombee/interactions";
 import { createTRPCRouter, protectedProcedure } from "@/social/trpc/init";
 import { asTimestamp, videoUpdatedAtMs, videoViewCount } from "@/social/modules/videos/server/view-count";
 
@@ -335,6 +337,8 @@ export const playlistsRouter = createTRPCRouter({
         .insert(playlistVideos)
         .values({ playlistId, videoId })
         .returning();
+
+      after(() => sendEngagement(ctx.user.id, videoId, "save"));
 
       return created;
     }),

@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { ListPlusIcon, MoreVerticalIcon, Share2Icon, Trash2Icon } from "lucide-react";
 
-import { toast } from "@/social/lib/toast";
-import { socialUrl } from "@/social/constants";
+import { shareVideo } from "@/social/modules/videos/share-video";
 import { useViewer } from "@/social/hooks/use-viewer";
 import { ResponsiveModal } from "@/social/components/responsive-modal";
 import { PlaylistAddModal } from "@/social/modules/playlists/ui/components/playlist-add-modal";
@@ -26,23 +25,7 @@ export const VideoMenu = ({ videoId, onRemove }: VideoMenuProps) => {
   const [addOpen, setAddOpen] = useState(false);
 
   const onShare = async () => {
-    const url = socialUrl(`/videos/${videoId}`);
-
-    // Web Share where available (that is the native sheet on a phone),
-    // clipboard otherwise.
-    if (navigator.share) {
-      try {
-        await navigator.share({ url });
-        setMenuOpen(false);
-        return;
-      } catch {
-        // Cancelled, or unavailable — fall through to copying.
-      }
-    }
-
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied");
-    setMenuOpen(false);
+    if (await shareVideo(videoId)) setMenuOpen(false);
   };
 
   const onSave = () => {
