@@ -10,10 +10,10 @@ import { InfiniteScroll } from "@/social/components/infinite-scroll";
 import { ShortItem } from "../components/short-item";
 
 interface ShortsFeedSectionProps {
-  onAction: () => void;
+  onComment: (videoId: string) => void;
 }
 
-export const ShortsFeedSection = ({ onAction }: ShortsFeedSectionProps) => {
+export const ShortsFeedSection = ({ onComment }: ShortsFeedSectionProps) => {
   return (
     <ErrorBoundary
       fallback={
@@ -23,22 +23,31 @@ export const ShortsFeedSection = ({ onAction }: ShortsFeedSectionProps) => {
       }
     >
       <Suspense fallback={<div className="h-[calc(100dvh-60px)] bg-black" />}>
-        <ShortsFeedSectionSuspense onAction={onAction} />
+        <ShortsFeedSectionSuspense onComment={onComment} />
       </Suspense>
     </ErrorBoundary>
   );
 };
 
-const ShortsFeedSectionSuspense = ({ onAction }: ShortsFeedSectionProps) => {
-  const [shorts, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
+const ShortsFeedSectionSuspense = ({ onComment }: ShortsFeedSectionProps) => {
+  const [shorts, query] = trpc.feed.getForYou.useSuspenseInfiniteQuery(
     { kind: "short", limit: SHORTS_FEED_LIMIT },
-    { getNextPageParam: (lastPage) => lastPage.nextCursor }
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      // Every fetch is a new selection, which would swap the short being watched
+      staleTime: Infinity,
+    }
   );
 
   // Shared across shorts so unmuting once carries on as the viewer scrolls.
   const [isMuted, setIsMuted] = useState(true);
 
-  const items = shorts.pages.flatMap((page) => page.items);
+  // A new list, started when the old one expired, can repeat a short
+  const items = [
+    ...new Map(
+      shorts.pages.flatMap((page) => page.items).map((video) => [video.id, video])
+    ).values(),
+  ];
 
   if (items.length === 0) {
     return (
@@ -54,9 +63,10 @@ const ShortsFeedSectionSuspense = ({ onAction }: ShortsFeedSectionProps) => {
         <ShortItem
           key={video.id}
           video={video}
+          recommId={video.recommId}
           isMuted={isMuted}
           onToggleMute={() => setIsMuted((muted) => !muted)}
-          onAction={onAction}
+          onComment={() => onComment(video.id)}
         />
       ))}
       <InfiniteScroll

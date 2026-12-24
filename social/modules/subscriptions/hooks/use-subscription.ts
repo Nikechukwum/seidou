@@ -58,7 +58,7 @@ export const useSubscription = ({
     if (isSubscribed) {
       unsubscribe.mutate({ userId });
     } else {
-      subscribe.mutate({ userId });
+      subscribe.mutate({ userId, fromVideoId });
     }
   };
 

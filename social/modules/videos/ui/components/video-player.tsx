@@ -1,6 +1,13 @@
 "use client";
 
+import { useRef } from "react";
 import MuxPlayer from "@mux/mux-player-react";
+
+import {
+  useYouTubePlayback,
+  YOUTUBE_ORIGIN,
+} from "@/social/modules/watch-tracking/use-youtube-playback";
+import type { PlaybackSample } from "@/social/modules/watch-tracking/watch-meter";
 
 import { THUMBNAIL_FALLBACK } from "../../constants";
 
@@ -18,6 +25,8 @@ interface VideoPlayerProps {
   onEnded?: () => void;
   onWaiting?: () => void;
   onSeeking?: () => void;
+  /** Position several times a second, from every kind of player (use-watch-tracking.ts). */
+  onProgress?: (sample: PlaybackSample) => void;
 }
 
 /**
@@ -78,6 +87,26 @@ export const VideoPlayerSkeleton = () => {
   return <div className="aspect-video bg-black" />;
 };
 
+const YouTubePlayer = ({
+  youTubeId,
+  autoPlay,
+  onProgress,
+}: { youTubeId: string } & Pick<VideoPlayerProps, "autoPlay" | "onProgress">) => {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  useYouTubePlayback(iframeRef, { enabled: !!onProgress, onProgress });
+
+  return (
+    <iframe
+      ref={iframeRef}
+      src={`${YOUTUBE_ORIGIN}/embed/${youTubeId}?rel=0&playsinline=1&enablejsapi=1${autoPlay ? "&autoplay=1" : ""}`}
+      title="Video player"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+      allowFullScreen
+      className="w-full h-full border-0"
+    />
+  );
+};
+
 export const VideoPlayer = ({
   playbackId,
   sourceUrl,
@@ -89,20 +118,30 @@ export const VideoPlayer = ({
   onEnded,
   onWaiting,
   onSeeking,
+  onProgress,
 }: VideoPlayerProps) => {
+  const reportProgress = (event: { currentTarget: EventTarget | null }) => {
+    const media = event.currentTarget as HTMLMediaElement | null;
+    if (!media) return;
+    onProgress?.({
+      position: media.currentTime,
+      duration: media.duration || 0,
+      playing: !media.paused && !media.ended,
+    });
+  };
+
   if (sourceUrl) {
     const youTubeId = getYouTubeId(sourceUrl);
 
-    // The iframe reports no playback events, so a YouTube video records no
-    // view and earns no watch reward (the reward also requires a Mux video).
+    // Only onProgress works here. The other events stay off on purpose: they
+    // drive the watch reward, which is for Mux videos only.
     if (youTubeId) {
       return (
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${youTubeId}?rel=0&playsinline=1${autoPlay ? "&autoplay=1" : ""}`}
-          title="Video player"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-          className="w-full h-full border-0"
+        <YouTubePlayer
+          key={youTubeId}
+          youTubeId={youTubeId}
+          autoPlay={autoPlay}
+          onProgress={onProgress}
         />
       );
     }
@@ -121,10 +160,14 @@ export const VideoPlayer = ({
         className="w-full h-full object-contain"
         onPlay={onPlay}
         onPlaying={onPlaying}
-        onPause={onPause}
+        onPause={(event) => {
+          reportProgress(event);
+          onPause?.();
+        }}
         onEnded={onEnded}
         onWaiting={onWaiting}
         onSeeking={onSeeking}
+        onTimeUpdate={reportProgress}
       />
     );
   }
@@ -140,10 +183,14 @@ export const VideoPlayer = ({
       accentColor="#202020"
       onPlay={onPlay}
       onPlaying={onPlaying}
-      onPause={onPause}
+      onPause={(event) => {
+        reportProgress(event);
+        onPause?.();
+      }}
       onEnded={onEnded}
       onWaiting={onWaiting}
       onSeeking={onSeeking}
+      onTimeUpdate={reportProgress}
     />
   );
 };

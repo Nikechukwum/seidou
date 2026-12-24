@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon, Loader2Icon } from "lucide-react";
 import { ErrorBoundary } from "react-error-boundary";
 
+import { cn } from "@/social/lib/utils";
 import { trpc } from "@/social/trpc/client";
 import { DEFAULT_LIMIT } from "@/social/constants";
 import { UserAvatar } from "@/social/components/user-avatar";
@@ -13,9 +14,11 @@ import { CommentItem } from "@/social/modules/comments/ui/components/comment-ite
 
 interface CommentsSectionProps {
   videoId: string;
+  /** No card to expand: for a sheet that has its own title, as in Shorts. */
+  alwaysOpen?: boolean;
 }
 
-export const CommentsSection = ({ videoId }: CommentsSectionProps) => {
+export const CommentsSection = ({ videoId, alwaysOpen }: CommentsSectionProps) => {
   // ErrorBoundary outside Suspense — see the note in video-section.tsx.
   return (
     <ErrorBoundary
@@ -30,7 +33,7 @@ export const CommentsSection = ({ videoId }: CommentsSectionProps) => {
           <Loader2Icon className="mx-auto size-5 animate-spin text-muted-foreground" />
         }
       >
-        <CommentsSectionSuspense videoId={videoId} />
+        <CommentsSectionSuspense videoId={videoId} alwaysOpen={alwaysOpen} />
       </Suspense>
     </ErrorBoundary>
   );
@@ -64,8 +67,8 @@ const CommentsHeading = ({
  * expands the full section in place; only the heading collapses it again, so
  * typing, liking or replying never closes it by accident.
  */
-const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+const CommentsSectionSuspense = ({ videoId, alwaysOpen = false }: CommentsSectionProps) => {
+  const [isExpanded, setIsExpanded] = useState(alwaysOpen);
 
   const [comments, query] = trpc.comments.getMany.useSuspenseInfiniteQuery(
     { videoId, limit: DEFAULT_LIMIT },
@@ -107,15 +110,17 @@ const CommentsSectionSuspense = ({ videoId }: CommentsSectionProps) => {
   }
 
   return (
-    <div className="flex flex-col gap-6 rounded-xl bg-secondary/50 p-3">
-      <button
-        type="button"
-        aria-expanded
-        onClick={() => setIsExpanded(false)}
-        className="w-full text-left"
-      >
-        <CommentsHeading totalCount={totalCount} isExpanded />
-      </button>
+    <div className={cn("flex flex-col gap-6", !alwaysOpen && "rounded-xl bg-secondary/50 p-3")}>
+      {!alwaysOpen && (
+        <button
+          type="button"
+          aria-expanded
+          onClick={() => setIsExpanded(false)}
+          className="w-full text-left"
+        >
+          <CommentsHeading totalCount={totalCount} isExpanded />
+        </button>
+      )}
 
       <CommentForm videoId={videoId} />
 

@@ -1,16 +1,25 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, getTableColumns, lt, or } from "drizzle-orm";
 
 import { db } from "@/social/db";
 import { socialUserColumns, subscriptions, users } from "@/social/db/schema";
+import { sendEngagement } from "@/social/lib/recombee/interactions";
+import { syncRecombeeUser } from "@/social/lib/recombee/sync-user";
 import { createTRPCRouter, protectedProcedure } from "@/social/trpc/init";
 
 export const subscriptionsRouter = createTRPCRouter({
   create: protectedProcedure
-    .input(z.object({ userId: z.string().uuid() }))
+    .input(
+      z.object({
+        userId: z.string().uuid(),
+        /** The video they subscribed from, if any. */
+        fromVideoId: z.string().uuid().optional(),
+      })
+    )
     .mutation(async ({ input, ctx }) => {
-      const { userId } = input;
+      const { userId, fromVideoId } = input;
 
       if (userId === ctx.user.id) {
         throw new TRPCError({ code: "BAD_REQUEST" });
@@ -20,6 +29,13 @@ export const subscriptionsRouter = createTRPCRouter({
         .insert(subscriptions)
         .values({ viewerId: ctx.user.id, creatorId: userId })
         .returning();
+
+      after(() =>
+        Promise.all([
+          syncRecombeeUser(ctx.user.id),
+          fromVideoId && sendEngagement(ctx.user.id, fromVideoId, "subscribe"),
+        ])
+      );
 
       return createdSubscription;
     }),
@@ -42,6 +58,8 @@ export const subscriptionsRouter = createTRPCRouter({
           )
         )
         .returning();
+
+      after(() => syncRecombeeUser(ctx.user.id));
 
       return deletedSubscription;
     }),

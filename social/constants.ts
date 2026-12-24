@@ -1,5 +1,14 @@
 export const DEFAULT_LIMIT = 5;
 
+/** Videos per page on Home. */
+export const HOME_FEED_LIMIT = 10;
+
+/**
+ * From this share watched, a video counts as finished and is no longer
+ * recommended. 0.85 allows for credits and end screens.
+ */
+export const WATCHED_PORTION = 0.85;
+
 /** Verticals per page on the dedicated /shorts player. */
 export const SHORTS_FEED_LIMIT = 10;
 

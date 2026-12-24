@@ -11,6 +11,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -388,6 +389,22 @@ export const playlistVideoRelations = relations(playlistVideos, ({ one }) => ({
     references: [videos.id],
   }),
 }));
+
+/**
+ * How much of each video a user has watched: their best single viewing. See
+ * migrations/0008_video_watches.sql and social/lib/recombee/watch.ts.
+ */
+export const videoWatches = pgTable("video_watches", {
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  videoId: uuid("video_id").references(() => videos.id, { onDelete: "cascade" }).notNull(),
+  portion: real("portion").default(0).notNull(),
+  seconds: integer("seconds").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ name: "video_watches_pk", columns: [t.userId, t.videoId] }),
+  index("video_watches_video_id_idx").on(t.videoId),
+]);
 
 /**
  * Watch-time loyalty rewards — see social/modules/watch-rewards and

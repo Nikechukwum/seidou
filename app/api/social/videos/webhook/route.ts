@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import {
   VideoAssetCreatedWebhookEvent,
   VideoAssetErroredWebhookEvent,
@@ -10,6 +11,7 @@ import {
 
 import { db } from "@/social/db";
 import { getMux } from "@/social/lib/mux";
+import { trySyncRecombeeItems } from "@/social/lib/recombee/sync-items";
 import { videos } from "@/social/db/schema";
 
 /**
@@ -96,7 +98,7 @@ export const POST = async (request: Request) => {
       const previewUrl = `https://image.mux.com/${playbackId}/animated.gif`;
       const duration = data.duration ? Math.round(data.duration * 1000) : 0;
 
-      await db
+      const ready = await db
         .update(videos)
         .set({
           muxStatus: data.status,
@@ -106,7 +108,9 @@ export const POST = async (request: Request) => {
           previewUrl,
           duration,
         })
-        .where(eq(videos.muxUploadId, data.upload_id));
+        .where(eq(videos.muxUploadId, data.upload_id))
+        .returning({ id: videos.id });
+      after(() => trySyncRecombeeItems({ ids: ready.map((video) => video.id) }));
       break;
     }
 
@@ -131,7 +135,11 @@ export const POST = async (request: Request) => {
         return new Response("Missing upload ID", { status: 400 });
       }
 
-      await db.delete(videos).where(eq(videos.muxUploadId, data.upload_id));
+      const deleted = await db
+        .delete(videos)
+        .where(eq(videos.muxUploadId, data.upload_id))
+        .returning({ id: videos.id });
+      after(() => trySyncRecombeeItems({ ids: deleted.map((video) => video.id) }));
       break;
     }
 

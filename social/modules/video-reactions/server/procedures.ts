@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/social/db";
 import { videoReactions } from "@/social/db/schema";
+import { syncReaction } from "@/social/lib/recombee/interactions";
 import { createTRPCRouter, protectedProcedure } from "@/social/trpc/init";
 
 /**
@@ -16,6 +18,7 @@ export const videoReactionsRouter = createTRPCRouter({
     .mutation(async ({ input, ctx }) => {
       const { videoId } = input;
       const { id: userId } = ctx.user;
+      after(() => syncReaction(userId, videoId));
 
       const [existing] = await db
         .select()
@@ -60,6 +63,7 @@ export const videoReactionsRouter = createTRPCRouter({
     .mutation(async ({ input, ctx }) => {
       const { videoId } = input;
       const { id: userId } = ctx.user;
+      after(() => syncReaction(userId, videoId));
 
       const [existing] = await db
         .select()

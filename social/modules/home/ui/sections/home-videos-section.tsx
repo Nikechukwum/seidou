@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 
 import { trpc } from "@/social/trpc/client";
-import { DEFAULT_LIMIT } from "@/social/constants";
+import { HOME_FEED_LIMIT } from "@/social/constants";
 import { InfiniteScroll } from "@/social/components/infinite-scroll";
+import { rememberRecommendation } from "@/social/modules/watch-tracking/recommended";
 import {
   VideoGridCard,
   VideoGridCardSkeleton,
@@ -48,14 +49,22 @@ const HomeVideosSectionSkeleton = () => {
 };
 
 const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
-  const [videos, query] = trpc.videos.getMany.useSuspenseInfiniteQuery(
-    // Shorts have their own player at /shorts. Without this the ten imported
-    // shorts would fill the top of the feed; the feed is the long-form list.
-    { categoryId, kind: "video", limit: DEFAULT_LIMIT },
-    { getNextPageParam: (lastPage) => lastPage.nextCursor }
+  const [videos, query] = trpc.feed.getForYou.useSuspenseInfiniteQuery(
+    { kind: "video", categoryId, limit: HOME_FEED_LIMIT },
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      // Every fetch is a new selection. Without this, coming back from a
+      // video would swap the list under the viewer.
+      staleTime: Infinity,
+    }
   );
 
-  const items = videos.pages.flatMap((page) => page.items);
+  // A new list, started when the old one expired, can repeat a video
+  const items = [
+    ...new Map(
+      videos.pages.flatMap((page) => page.items).map((video) => [video.id, video])
+    ).values(),
+  ];
 
   if (items.length === 0) {
     return (
@@ -70,7 +79,12 @@ const HomeVideosSectionSuspense = ({ categoryId }: HomeVideosSectionProps) => {
       {/* Single column: the shell is max-w-md, so a grid has nowhere to go. */}
       <div className="flex flex-col gap-6 px-4">
         {items.map((video) => (
-          <VideoGridCard key={video.id} data={video} />
+          <div
+            key={video.id}
+            onClickCapture={() => rememberRecommendation(video.id, video.recommId)}
+          >
+            <VideoGridCard data={video} />
+          </div>
         ))}
       </div>
       <InfiniteScroll

@@ -27,6 +27,8 @@ import {
   protectedProcedure,
 } from "@/social/trpc/init";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { trySyncRecombeeItems } from "@/social/lib/recombee/sync-items";
 import { getAppUrl } from "@/social/constants";
 import { asTimestamp, videoUpdatedAtMs, videoViewCount } from "./view-count";
 
@@ -99,6 +101,11 @@ const syncVideoWithMux = async (videoId: string, userId: string) => {
     })
     .where(and(eq(videos.id, videoId), eq(videos.userId, userId)))
     .returning();
+
+  // The studio polls this, so only the change to "ready" is worth sending
+  if (asset.status === "ready" && existingVideo.muxStatus !== "ready") {
+    after(() => trySyncRecombeeItems({ ids: [videoId] }));
+  }
 
   return updatedVideo;
 };
@@ -185,6 +192,8 @@ export const videosRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND" });
       }
 
+      after(() => trySyncRecombeeItems({ ids: [updatedVideo.id] }));
+
       return updatedVideo;
     }),
 
@@ -201,6 +210,8 @@ export const videosRouter = createTRPCRouter({
       if (!removedVideo) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
+
+      after(() => trySyncRecombeeItems({ ids: [removedVideo.id] }));
 
       return removedVideo;
     }),

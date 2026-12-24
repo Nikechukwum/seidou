@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import {
@@ -20,6 +21,7 @@ import {
   socialUserColumns,
   users,
 } from "@/social/db/schema";
+import { sendEngagement } from "@/social/lib/recombee/interactions";
 import {
   baseProcedure,
   createTRPCRouter,
@@ -57,6 +59,8 @@ export const commentsRouter = createTRPCRouter({
         .insert(comments)
         .values({ userId, videoId, parentId, value })
         .returning();
+
+      after(() => sendEngagement(userId, videoId, "comment"));
 
       return createdComment;
     }),

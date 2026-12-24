@@ -5,7 +5,7 @@ import { ShortsView } from "@/social/modules/shorts/ui/views/shorts-view";
 export const dynamic = "force-dynamic";
 
 const ShortsPage = async () => {
-  void trpc.videos.getMany.prefetchInfinite({
+  void trpc.feed.getForYou.prefetchInfinite({
     kind: "short",
     limit: SHORTS_FEED_LIMIT,
   });
